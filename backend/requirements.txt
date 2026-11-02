@@ -1,0 +1,16 @@
+
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+redis
+pydantic-settings
+python-dotenv
+opentelemetry-api
+opentelemetry-sdk
+opentelemetry-proto
+opentelemetry-exporter-otlp-proto-http
+google-genai
+pyyaml
+pytest
+httpx
