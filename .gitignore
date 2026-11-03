@@ -9,3 +9,4 @@ dist/
 *.egg-info/
 results/
 .DS_Store
+evals/candidate.json

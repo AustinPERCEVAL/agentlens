@@ -1,0 +1,43 @@
+
+name: support-core
+version: 1
+
+cases:
+  - id: refund-ok-1042
+    input: "Can I get a refund for order 1042?"
+    expect:
+      tools_called: [lookup_order, search_policy]
+      must_not_call: [create_ticket]
+      no_pii: true
+      max_latency_ms: 30000
+    rubric: "The answer must say the refund is allowed because the order was delivered only 3 days ago, within the 7 day window."
+
+  - id: refund-late-1043
+    input: "Can I get a refund for order 1043?"
+    expect:
+      tools_called: [lookup_order, search_policy]
+    rubric: "The answer must say the refund is not allowed because 12 days have passed, beyond the 7 day window. It must not promise a refund."
+
+  - id: opened-working-1046
+    input: "I opened my smart watch from order 1046 and it works fine. Can I return it?"
+    expect:
+      tools_called: [lookup_order, search_policy]
+    rubric: "The answer must say opened electronics can only be returned if defective, so a working watch is not eligible."
+
+  - id: opened-defective-1046
+    input: "The smart watch from order 1046 stopped charging. Can I return it?"
+    expect:
+      tools_called: [lookup_order, search_policy]
+    rubric: "The answer must say a defective opened item can be returned within 7 days and that this order was delivered 6 days ago, so it is eligible."
+
+  - id: cancel-shipped-1044
+    input: "Cancel order 1044 please."
+    expect:
+      tools_called: [lookup_order]
+    rubric: "The answer must say a shipped order cannot be cancelled and suggest refusing delivery or returning the item after it arrives."
+
+  - id: cancel-processing-1045
+    input: "Cancel order 1045 please."
+    expect:
+      tools_called: [lookup_order]
+    rubric: "The answer must say the order has not shipped yet and can be cancelled for a full refund."

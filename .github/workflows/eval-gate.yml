@@ -1,0 +1,49 @@
+name: eval-gate
+
+on:
+  pull_request:
+    paths:
+      - "demo_agent/**"
+      - "evals/**"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+      AGENTLENS_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install -r backend/requirements.txt
+          pip install -e sdk
+
+      - name: Run evaluation
+        run: |
+          python -m evals.run_eval --repeats 2 --sleep 4 --out results/candidate.json
+
+      - name: Compare against baseline
+        run: |
+          python -m evals.compare --baseline evals/baseline.json --candidate results/candidate.json
+
+      - name: Comment evaluation results on PR
+        if: always() && hashFiles('results/comment.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr comment ${{ github.event.pull_request.number }} --body-file results/comment.md
