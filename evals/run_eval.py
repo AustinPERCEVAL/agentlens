@@ -21,6 +21,38 @@ def bootstrap_ci(values, n=2000):
     return means[int(n * 0.025)], means[int(n * 0.975) - 1]
 
 
+def run_with_retry(func, *args, max_attempts=3):
+    for attempt in range(max_attempts):
+        try:
+            return func(*args)
+
+        except Exception as e:
+            error_text = str(e).upper()
+
+            retryable = any(
+                term in error_text
+                for term in [
+                    "429",
+                    "RESOURCE_EXHAUSTED",
+                    "503",
+                    "UNAVAILABLE",
+                    "TIMEOUT",
+                ]
+            )
+
+            if not retryable or attempt == max_attempts - 1:
+                raise
+
+            wait_seconds = 15 * (attempt + 1)
+
+            print(
+                f"Temporary API error. "
+                f"Retrying in {wait_seconds} seconds..."
+            )
+
+            time.sleep(wait_seconds)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -46,7 +78,10 @@ def main():
             error = None
 
             try:
-                answer = support_agent(case["input"])
+                answer = run_with_retry(
+                    support_agent,
+                    case["input"]
+                )
             except Exception as e:
                 answer, error = "", str(e)
 
@@ -67,7 +102,14 @@ def main():
                 and case.get("rubric")
                 and error is None
             ):
-                judge = judge_answer(case, answer)
+                try:
+                    judge = run_with_retry(
+                        judge_answer,
+                        case,
+                        answer
+                    )
+                except Exception as e:
+                    error = str(e)
 
             passed = (
                 error is None
@@ -99,7 +141,11 @@ def main():
             1.0 if r["passed"] else 0.0
         )
 
-    case_rates = [sum(v) / len(v) for v in per_case.values()]
+    case_rates = [
+        sum(v) / len(v)
+        for v in per_case.values()
+    ]
+
     pass_rate = sum(case_rates) / len(case_rates)
 
     lo, hi = bootstrap_ci(case_rates)
