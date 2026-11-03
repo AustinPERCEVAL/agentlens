@@ -1,0 +1,23 @@
+
+.page { max-width: 1200px; margin: 0 auto; padding: 24px; font-family: system-ui, sans-serif; text-align: left; }
+.key { width: 100%; padding: 8px; margin-bottom: 12px; font-family: monospace; }
+.error { color: #b00020; }
+.cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 12px 0; }
+.card { border: 1px solid #ccc; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; }
+.card b { font-size: 1.2rem; }
+.card span { color: #666; font-size: 0.8rem; }
+.layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+th, td { border-bottom: 1px solid #ddd; padding: 6px; text-align: left; }
+tr { cursor: pointer; }
+tr.sel { background: #eef4ff; }
+.waterfall { font-size: 0.8rem; }
+.wf-row { display: grid; grid-template-columns: 200px 1fr 70px; align-items: center; gap: 6px; margin: 3px 0; }
+.wf-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-track { position: relative; height: 14px; background: #f0f0f0; border-radius: 3px; }
+.wf-bar { position: absolute; top: 0; height: 100%; border-radius: 3px; background: #888; }
+.wf-bar.invoke_agent { background: #5b6cff; }
+.wf-bar.chat { background: #2fa36b; }
+.wf-bar.execute_tool { background: #e89b2d; }
+.wf-bar.err { background: #d93025; }
+.wf-ms { text-align: right; color: #666; }
