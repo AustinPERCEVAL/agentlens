@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import './App.css'
 
@@ -40,12 +39,17 @@ async function api<T>(path: string, key: string): Promise<T> {
   const res = await fetch(API + path, {
     headers: { Authorization: 'Bearer ' + key },
   })
+
   if (!res.ok) throw new Error('API error ' + res.status)
+
   return (await res.json()) as T
 }
 
 function Waterfall({ spans }: { spans: SpanRow[] }) {
-  if (spans.length === 0) return null
+  if (spans.length === 0) {
+    return <div className="empty">Select a trace to inspect its spans.</div>
+  }
+
   const starts = spans.map((s) => new Date(s.start_time).getTime())
   const t0 = Math.min(...starts)
   const tEnd = Math.max(...spans.map((s, i) => starts[i] + s.duration_ms))
@@ -54,12 +58,15 @@ function Waterfall({ spans }: { spans: SpanRow[] }) {
   const depthOf = (s: SpanRow): number => {
     let depth = 0
     let parent = s.parent_id
+
     while (parent) {
       const p = spans.find((x) => x.span_id === parent)
       if (!p) break
+
       depth += 1
       parent = p.parent_id
     }
+
     return depth
   }
 
@@ -70,6 +77,7 @@ function Waterfall({ spans }: { spans: SpanRow[] }) {
           <div className="wf-label" style={{ paddingLeft: depthOf(s) * 14 }}>
             {s.name}
           </div>
+
           <div className="wf-track">
             <div
               className={'wf-bar ' + (s.status === 'error' ? 'err' : s.kind)}
@@ -79,6 +87,7 @@ function Waterfall({ spans }: { spans: SpanRow[] }) {
               }}
             />
           </div>
+
           <div className="wf-ms">{Math.round(s.duration_ms)} ms</div>
         </div>
       ))}
@@ -93,16 +102,21 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null)
   const [spans, setSpans] = useState<SpanRow[]>([])
   const [onlyErrors, setOnlyErrors] = useState(false)
+  const [search, setSearch] = useState('')
   const [error, setError] = useState('')
+  const [activePage, setActivePage] = useState<'dashboard' | 'traces'>('dashboard')
 
   useEffect(() => {
     if (!key) return
+
     localStorage.setItem('al_key', key)
 
     const load = async () => {
       try {
         setError('')
+
         setSummary(await api<Summary>('/api/metrics/summary', key))
+
         setTraces(
           await api<TraceRow[]>(
             '/api/traces?limit=50&only_errors=' + onlyErrors,
@@ -115,100 +129,330 @@ export default function App() {
     }
 
     load()
+
     const id = setInterval(load, 5000)
+
     return () => clearInterval(id)
   }, [key, onlyErrors])
 
   useEffect(() => {
-    if (!selected) return
+    if (!selected) {
+      setSpans([])
+      return
+    }
+
     api<SpanRow[]>('/api/traces/' + selected, key)
       .then(setSpans)
       .catch((e) => setError(String(e)))
   }, [selected, key])
 
+  const filteredTraces = traces.filter((t) => {
+    const query = search.toLowerCase()
+
+    return (
+      (t.root_name ?? '').toLowerCase().includes(query) ||
+      t.trace_id.toLowerCase().includes(query)
+    )
+  })
+
   return (
-    <div className="page">
-      <h1>AgentLens</h1>
-      <input
-        className="key"
-        placeholder="Paste your API key (al_...)"
-        value={key}
-        onChange={(e) => setKey(e.target.value.trim())}
-      />
-      {error && <p className="error">{error}</p>}
-
-      {summary && (
-        <div className="cards">
-          <div className="card">
-            <b>{summary.traces}</b>
-            <span>traces</span>
-          </div>
-          <div className="card">
-            <b>{Math.round(summary.p50_ms)} ms</b>
-            <span>median latency</span>
-          </div>
-          <div className="card">
-            <b>{Math.round(summary.p95_ms)} ms</b>
-            <span>p95 latency</span>
-          </div>
-          <div className="card">
-            <b>{(summary.trace_error_rate * 100).toFixed(1)}%</b>
-            <span>traces with errors</span>
-          </div>
-          <div className="card">
-            <b>{summary.input_tokens + summary.output_tokens}</b>
-            <span>tokens</span>
-          </div>
-          <div className="card">
-            <b>${summary.cost_usd.toFixed(4)}</b>
-            <span>est. cost</span>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-icon">A</div>
+          <div>
+            <div className="brand-name">AgentLens</div>
+            <div className="brand-subtitle">AI OBSERVABILITY</div>
           </div>
         </div>
-      )}
 
-      <label>
-        <input
-          type="checkbox"
-          checked={onlyErrors}
-          onChange={(e) => setOnlyErrors(e.target.checked)}
-        />
-        {' '}Only traces with errors
-      </label>
+        <div className="nav-section">WORKSPACE</div>
 
-      <div className="layout">
-        <table>
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Root</th>
-              <th>ms</th>
-              <th>Spans</th>
-              <th>Tokens</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {traces.map((t) => (
-              <tr
-                key={t.trace_id}
-                className={t.trace_id === selected ? 'sel' : ''}
-                onClick={() => setSelected(t.trace_id)}
-              >
-                <td>{new Date(t.start_time).toLocaleTimeString()}</td>
-                <td>{t.root_name}</td>
-                <td>{Math.round(t.duration_ms ?? 0)}</td>
-                <td>{t.span_count}</td>
-                <td>{t.input_tokens + t.output_tokens}</td>
-                <td>{t.has_error ? 'error' : 'ok'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div>
-          <h3>{selected ? 'Trace ' + selected.slice(0, 8) : 'Click a trace'}</h3>
-          <Waterfall spans={spans} />
+        <button
+       	 className={`nav-item ${activePage === 'dashboard' ? 'active' : ''}`}
+ 	 onClick={() => setActivePage('dashboard')}
+	>
+ 	 <span className="nav-icon">▦</span>
+ 	 Dashboard
+	</button>
+
+        <button
+ 	 className={`nav-item ${activePage === 'traces' ? 'active' : ''}`}
+ 	 onClick={() => setActivePage('traces')}
+	>
+ 	 <span className="nav-icon">⌕</span>
+ 	 Trace Explorer
+	</button>
+
+        <div className="nav-item">
+          <span className="nav-icon">◈</span>
+          Evaluations
+          <span className="nav-soon">SOON</span>
         </div>
-      </div>
+
+        <div className="nav-item">
+          <span className="nav-icon">▤</span>
+          Datasets
+          <span className="nav-soon">SOON</span>
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="connection-indicator">
+            <span className={key && !error ? 'status-dot online' : 'status-dot'} />
+            {key && !error ? 'Connected to API' : 'API disconnected'}
+          </div>
+
+          <div className="sidebar-version">AgentLens MVP · v1.0</div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div>
+            <div className="breadcrumb">
+              Workspace / {activePage === 'dashboard' ? 'Overview' : 'Trace Explorer'}
+            </div>
+            <h1>{activePage === 'dashboard' ? 'Dashboard' : 'Trace Explorer'}</h1>
+            <p className="page-description">
+              {activePage === 'dashboard'
+                ? 'Monitor your AI agents, traces, performance, and costs.'
+                : 'Inspect individual AI agent executions, spans, and trace details.'}
+            </p>
+          </div>
+
+          <div className="topbar-right">
+            <div className="live-badge">
+              <span className="status-dot online" />
+              LIVE
+            </div>
+          </div>
+        </header>
+
+        <section className="api-section">
+          <div className="api-label">
+            <span className="api-symbol">⌘</span>
+            <div>
+              <div className="api-title">API Authentication</div>
+              <div className="api-description">
+                Enter your AgentLens API key to load telemetry.
+              </div>
+            </div>
+          </div>
+
+          <input
+            className="key"
+            type="password"
+            placeholder="Paste your API key (al_...)"
+            value={key}
+            onChange={(e) => setKey(e.target.value.trim())}
+          />
+        </section>
+
+        {error && <div className="error">{error}</div>}
+
+        {activePage === 'dashboard' && (
+        <>
+        <section className="section-heading">
+          <div>
+            <h2>Performance Overview</h2>
+            <p>Key metrics from your recent agent activity.</p>
+          </div>
+
+          <span className="refresh-label">Auto-refresh · 5 seconds</span>
+        </section>
+
+        {summary && (
+          <div className="cards">
+            <div className="card">
+              <div className="metric-top">
+                <span className="metric-label">Total Traces</span>
+                <span className="metric-icon purple">⌁</span>
+              </div>
+              <b>{summary.traces.toLocaleString()}</b>
+              <span className="metric-foot">Recorded executions</span>
+            </div>
+
+            <div className="card">
+              <div className="metric-top">
+                <span className="metric-label">Median Latency</span>
+                <span className="metric-icon blue">◷</span>
+              </div>
+              <b>{Math.round(summary.p50_ms).toLocaleString()} <small>ms</small></b>
+              <span className="metric-foot">P50 response time</span>
+            </div>
+
+            <div className="card">
+              <div className="metric-top">
+                <span className="metric-label">P95 Latency</span>
+                <span className="metric-icon orange">◴</span>
+              </div>
+              <b>{Math.round(summary.p95_ms).toLocaleString()} <small>ms</small></b>
+              <span className="metric-foot">95th percentile</span>
+            </div>
+
+            <div className="card">
+              <div className="metric-top">
+                <span className="metric-label">Error Rate</span>
+                <span className="metric-icon red">⚠</span>
+              </div>
+              <b>{(summary.trace_error_rate * 100).toFixed(1)}<small>%</small></b>
+              <span className="metric-foot">Traces with errors</span>
+            </div>
+
+            <div className="card">
+              <div className="metric-top">
+                <span className="metric-label">Total Tokens</span>
+                <span className="metric-icon green">✳</span>
+              </div>
+              <b>
+                {(summary.input_tokens + summary.output_tokens).toLocaleString()}
+              </b>
+              <span className="metric-foot">Input + output tokens</span>
+            </div>
+
+            <div className="card">
+              <div className="metric-top">
+                <span className="metric-label">Estimated Cost</span>
+                <span className="metric-icon yellow">$</span>
+              </div>
+              <b>${summary.cost_usd.toFixed(4)}</b>
+              <span className="metric-foot">Total estimated spend</span>
+            </div>
+          </div>
+        )}
+        </>
+        )}
+
+        {activePage === 'traces' && (
+        <section className="trace-section">
+          <div className="section-heading trace-heading">
+            <div>
+              <h2>Trace Explorer</h2>
+              <p>Inspect executions and their underlying spans.</p>
+            </div>
+
+            <div className="trace-controls">
+              <input
+                className="trace-search"
+                placeholder="Search traces..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+
+              <label className="error-filter">
+                <input
+                  type="checkbox"
+                  checked={onlyErrors}
+                  onChange={(e) => setOnlyErrors(e.target.checked)}
+                />
+                Errors only
+              </label>
+            </div>
+          </div>
+
+          <div className="trace-layout">
+            <div className="trace-table-panel">
+              <div className="panel-title">
+                <span>Recent Traces</span>
+                <span className="trace-count">{filteredTraces.length}</span>
+              </div>
+
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Trace</th>
+                      <th>Latency</th>
+                      <th>Spans</th>
+                      <th>Tokens</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {filteredTraces.map((t) => (
+                      <tr
+                        key={t.trace_id}
+                        className={t.trace_id === selected ? 'sel' : ''}
+                        onClick={() => setSelected(t.trace_id)}
+                      >
+                        <td>
+                          <div className="trace-name">
+                            {t.root_name ?? 'Unknown'}
+                          </div>
+                          <div className="trace-time">
+                            {new Date(t.start_time).toLocaleTimeString()}
+                          </div>
+                        </td>
+
+                        <td>{Math.round(t.duration_ms ?? 0)} ms</td>
+                        <td>{t.span_count}</td>
+                        <td>{(t.input_tokens + t.output_tokens).toLocaleString()}</td>
+
+                        <td>
+                          <span className={'status-pill ' + (t.has_error ? 'failed' : 'success')}>
+                            {t.has_error ? 'Error' : 'Success'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {filteredTraces.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="empty-table">
+                          No traces found.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="trace-detail-panel">
+              <div className="panel-title">
+                <span>Trace Details</span>
+                {selected && (
+                  <span className="trace-id">
+                    {selected.slice(0, 12)}...
+                  </span>
+                )}
+              </div>
+
+              {selected ? (
+                <>
+                  <div className="detail-summary">
+                    <div className="detail-label">Selected Trace ID</div>
+                    <div className="detail-value">{selected}</div>
+                  </div>
+
+                  <div className="waterfall-heading">
+                    <span>Span Waterfall</span>
+                    <span className="waterfall-legend">
+                      <span className="legend-dot llm" /> LLM
+                      <span className="legend-dot tool" /> Tool
+                    </span>
+                  </div>
+
+                  <Waterfall spans={spans} />
+                </>
+              ) : (
+                <div className="empty-detail">
+                  <div className="empty-icon">⌁</div>
+                  <div className="empty-title">No trace selected</div>
+                  <p>Select a trace from the table to inspect its execution.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+        )}
+
+        <footer className="footer">
+          <span>AgentLens · AI Agent Observability</span>
+          <span>Telemetry refreshes automatically</span>
+        </footer>
+      </main>
     </div>
   )
 }
