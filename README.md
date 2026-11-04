@@ -56,3 +56,16 @@ agentlens/
 │   ├── latest.json
 │   └── comment.md
 └── README.md
+## Screenshots
+
+### Dashboard
+![AgentLens Dashboard](docs/screenshots/dashboard.png)
+
+### Performance Metrics
+![Performance Metrics](docs/screenshots/performance_metrics.png)
+
+### Trace Explorer
+![Trace Explorer](docs/screenshots/trace_explorer.png)
+
+### Trace Waterfall
+![Trace Waterfall](docs/screenshots/trace_waterfall.png)
