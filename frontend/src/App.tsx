@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import './App.css'
 
@@ -23,6 +24,11 @@ type SpanRow = {
   start_time: string
   duration_ms: number
   status: string
+  model: string | null
+  input_tokens: number
+  output_tokens: number
+  cost_usd: number
+  attributes: Record<string, unknown>
 }
 
 type Summary = {
@@ -45,7 +51,15 @@ async function api<T>(path: string, key: string): Promise<T> {
   return (await res.json()) as T
 }
 
-function Waterfall({ spans }: { spans: SpanRow[] }) {
+function Waterfall({
+  spans,
+  selectedSpanId,
+  onSelect,
+}: {
+  spans: SpanRow[]
+  selectedSpanId: string | null
+  onSelect: (span: SpanRow) => void
+}) {
   if (spans.length === 0) {
     return <div className="empty">Select a trace to inspect its spans.</div>
   }
@@ -73,7 +87,11 @@ function Waterfall({ spans }: { spans: SpanRow[] }) {
   return (
     <div className="waterfall">
       {spans.map((s, i) => (
-        <div className="wf-row" key={s.span_id}>
+        <div
+          className={`wf-row ${selectedSpanId === s.span_id ? 'selected' : ''}`}
+          key={s.span_id}
+          onClick={() => onSelect(s)}
+        >
           <div
             className="wf-label"
             style={{ paddingLeft: depthOf(s) * 20 }}
@@ -105,6 +123,7 @@ export default function App() {
   const [traces, setTraces] = useState<TraceRow[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [spans, setSpans] = useState<SpanRow[]>([])
+  const [selectedSpan, setSelectedSpan] = useState<SpanRow | null>(null)
   const [onlyErrors, setOnlyErrors] = useState(false)
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
@@ -140,11 +159,11 @@ export default function App() {
   }, [key, onlyErrors])
 
   useEffect(() => {
-  if (!selected) return
+    if (!selected) return
 
-  api<SpanRow[]>('/api/traces/' + selected, key)
-    .then(setSpans)
-    .catch((e) => setError(String(e)))
+    api<SpanRow[]>('/api/traces/' + selected, key)
+      .then(setSpans)
+      .catch((e) => setError(String(e)))
   }, [selected, key])
 
   const filteredTraces = traces.filter((t) => {
@@ -170,20 +189,20 @@ export default function App() {
         <div className="nav-section">WORKSPACE</div>
 
         <button
-       	 className={`nav-item ${activePage === 'dashboard' ? 'active' : ''}`}
- 	 onClick={() => setActivePage('dashboard')}
-	>
- 	 <span className="nav-icon">▦</span>
- 	 Dashboard
-	</button>
+          className={`nav-item ${activePage === 'dashboard' ? 'active' : ''}`}
+          onClick={() => setActivePage('dashboard')}
+        >
+          <span className="nav-icon">▦</span>
+          Dashboard
+        </button>
 
         <button
- 	 className={`nav-item ${activePage === 'traces' ? 'active' : ''}`}
- 	 onClick={() => setActivePage('traces')}
-	>
- 	 <span className="nav-icon">⌕</span>
- 	 Trace Explorer
-	</button>
+          className={`nav-item ${activePage === 'traces' ? 'active' : ''}`}
+          onClick={() => setActivePage('traces')}
+        >
+          <span className="nav-icon">⌕</span>
+          Trace Explorer
+        </button>
 
         <div className="nav-item">
           <span className="nav-icon">◈</span>
@@ -213,7 +232,9 @@ export default function App() {
             <div className="breadcrumb">
               Workspace / {activePage === 'dashboard' ? 'Overview' : 'Trace Explorer'}
             </div>
+
             <h1>{activePage === 'dashboard' ? 'Dashboard' : 'Trace Explorer'}</h1>
+
             <p className="page-description">
               {activePage === 'dashboard'
                 ? 'Monitor your AI agents, traces, performance, and costs.'
@@ -252,201 +273,289 @@ export default function App() {
         {error && <div className="error">{error}</div>}
 
         {activePage === 'dashboard' && (
-        <>
-        <section className="section-heading">
-          <div>
-            <h2>Performance Overview</h2>
-            <p>Key metrics from your recent agent activity.</p>
-          </div>
-
-          <span className="refresh-label">Auto-refresh · 5 seconds</span>
-        </section>
-
-        {summary && (
-          <div className="cards">
-            <div className="card">
-              <div className="metric-top">
-                <span className="metric-label">Total Traces</span>
-                <span className="metric-icon purple">⌁</span>
+          <>
+            <section className="section-heading">
+              <div>
+                <h2>Performance Overview</h2>
+                <p>Key metrics from your recent agent activity.</p>
               </div>
-              <b>{summary.traces.toLocaleString()}</b>
-              <span className="metric-foot">Recorded executions</span>
-            </div>
 
-            <div className="card">
-              <div className="metric-top">
-                <span className="metric-label">Median Latency</span>
-                <span className="metric-icon blue">◷</span>
-              </div>
-              <b>{Math.round(summary.p50_ms).toLocaleString()} <small>ms</small></b>
-              <span className="metric-foot">P50 response time</span>
-            </div>
+              <span className="refresh-label">Auto-refresh · 5 seconds</span>
+            </section>
 
-            <div className="card">
-              <div className="metric-top">
-                <span className="metric-label">P95 Latency</span>
-                <span className="metric-icon orange">◴</span>
-              </div>
-              <b>{Math.round(summary.p95_ms).toLocaleString()} <small>ms</small></b>
-              <span className="metric-foot">95th percentile</span>
-            </div>
+            {summary && (
+              <div className="cards">
+                <div className="card">
+                  <div className="metric-top">
+                    <span className="metric-label">Total Traces</span>
+                    <span className="metric-icon purple">⌁</span>
+                  </div>
+                  <b>{summary.traces.toLocaleString()}</b>
+                  <span className="metric-foot">Recorded executions</span>
+                </div>
 
-            <div className="card">
-              <div className="metric-top">
-                <span className="metric-label">Error Rate</span>
-                <span className="metric-icon red">⚠</span>
-              </div>
-              <b>{(summary.trace_error_rate * 100).toFixed(1)}<small>%</small></b>
-              <span className="metric-foot">Traces with errors</span>
-            </div>
+                <div className="card">
+                  <div className="metric-top">
+                    <span className="metric-label">Median Latency</span>
+                    <span className="metric-icon blue">◷</span>
+                  </div>
+                  <b>{Math.round(summary.p50_ms).toLocaleString()} <small>ms</small></b>
+                  <span className="metric-foot">P50 response time</span>
+                </div>
 
-            <div className="card">
-              <div className="metric-top">
-                <span className="metric-label">Total Tokens</span>
-                <span className="metric-icon green">✳</span>
-              </div>
-              <b>
-                {(summary.input_tokens + summary.output_tokens).toLocaleString()}
-              </b>
-              <span className="metric-foot">Input + output tokens</span>
-            </div>
+                <div className="card">
+                  <div className="metric-top">
+                    <span className="metric-label">P95 Latency</span>
+                    <span className="metric-icon orange">◴</span>
+                  </div>
+                  <b>{Math.round(summary.p95_ms).toLocaleString()} <small>ms</small></b>
+                  <span className="metric-foot">95th percentile</span>
+                </div>
 
-            <div className="card">
-              <div className="metric-top">
-                <span className="metric-label">Estimated Cost</span>
-                <span className="metric-icon yellow">$</span>
+                <div className="card">
+                  <div className="metric-top">
+                    <span className="metric-label">Error Rate</span>
+                    <span className="metric-icon red">⚠</span>
+                  </div>
+                  <b>{(summary.trace_error_rate * 100).toFixed(1)}<small>%</small></b>
+                  <span className="metric-foot">Traces with errors</span>
+                </div>
+
+                <div className="card">
+                  <div className="metric-top">
+                    <span className="metric-label">Total Tokens</span>
+                    <span className="metric-icon green">✳</span>
+                  </div>
+                  <b>{(summary.input_tokens + summary.output_tokens).toLocaleString()}</b>
+                  <span className="metric-foot">Input + output tokens</span>
+                </div>
+
+                <div className="card">
+                  <div className="metric-top">
+                    <span className="metric-label">Estimated Cost</span>
+                    <span className="metric-icon yellow">$</span>
+                  </div>
+                  <b>${summary.cost_usd.toFixed(4)}</b>
+                  <span className="metric-foot">Total estimated spend</span>
+                </div>
               </div>
-              <b>${summary.cost_usd.toFixed(4)}</b>
-              <span className="metric-foot">Total estimated spend</span>
-            </div>
-          </div>
-        )}
-        </>
+            )}
+          </>
         )}
 
         {activePage === 'traces' && (
-        <section className="trace-section">
-          <div className="section-heading trace-heading">
-            <div>
-              <h2>Trace Explorer</h2>
-              <p>Inspect executions and their underlying spans.</p>
-            </div>
+          <section className="trace-section">
+            <div className="section-heading trace-heading">
+              <div>
+                <h2>Trace Explorer</h2>
+                <p>Inspect executions and their underlying spans.</p>
+              </div>
 
-            <div className="trace-controls">
-              <input
-                className="trace-search"
-                placeholder="Search traces..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-
-              <label className="error-filter">
+              <div className="trace-controls">
                 <input
-                  type="checkbox"
-                  checked={onlyErrors}
-                  onChange={(e) => setOnlyErrors(e.target.checked)}
+                  className="trace-search"
+                  placeholder="Search traces..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
                 />
-                Errors only
-              </label>
-            </div>
-          </div>
 
-          <div className="trace-layout">
-            <div className="trace-table-panel">
-              <div className="panel-title">
-                <span>Recent Traces</span>
-                <span className="trace-count">{filteredTraces.length}</span>
+                <label className="error-filter">
+                  <input
+                    type="checkbox"
+                    checked={onlyErrors}
+                    onChange={(e) => setOnlyErrors(e.target.checked)}
+                  />
+                  Errors only
+                </label>
               </div>
+            </div>
 
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Trace</th>
-                      <th>Latency</th>
-                      <th>Spans</th>
-                      <th>Tokens</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
+            <div className="trace-layout">
+              <div className="trace-table-panel">
+                <div className="panel-title">
+                  <span>Recent Traces</span>
+                  <span className="trace-count">{filteredTraces.length}</span>
+                </div>
 
-                  <tbody>
-                    {filteredTraces.map((t) => (
-                      <tr
-                        key={t.trace_id}
-                        className={t.trace_id === selected ? 'sel' : ''}
-                        onClick={() => setSelected(t.trace_id)}
-                      >
-                        <td>
-                          <div className="trace-name">
-                            {t.root_name ?? 'Unknown'}
-                          </div>
-                          <div className="trace-time">
-                            {new Date(t.start_time).toLocaleTimeString()}
-                          </div>
-                        </td>
-
-                        <td>{Math.round(t.duration_ms ?? 0)} ms</td>
-                        <td>{t.span_count}</td>
-                        <td>{(t.input_tokens + t.output_tokens).toLocaleString()}</td>
-
-                        <td>
-                          <span className={'status-pill ' + (t.has_error ? 'failed' : 'success')}>
-                            {t.has_error ? 'Error' : 'Success'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-
-                    {filteredTraces.length === 0 && (
+                <div className="table-scroll">
+                  <table>
+                    <thead>
                       <tr>
-                        <td colSpan={5} className="empty-table">
-                          No traces found.
-                        </td>
+                        <th>Trace</th>
+                        <th>Latency</th>
+                        <th>Spans</th>
+                        <th>Tokens</th>
+                        <th>Status</th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                    </thead>
 
-            <div className="trace-detail-panel">
-              <div className="panel-title">
-                <span>Trace Details</span>
-                {selected && (
-                  <span className="trace-id">
-                    {selected.slice(0, 12)}...
-                  </span>
+                    <tbody>
+                      {filteredTraces.map((t) => (
+                        <tr
+                          key={t.trace_id}
+                          className={t.trace_id === selected ? 'sel' : ''}
+                          onClick={() => {
+                            if (t.trace_id !== selected) {
+                              setSelected(t.trace_id)
+                              setSpans([])
+                              setSelectedSpan(null)
+                            }
+                          }}
+                        >
+                          <td>
+                            <div className="trace-name">
+                              {t.root_name ?? 'Unknown'}
+                            </div>
+                            <div className="trace-time">
+                              {new Date(t.start_time).toLocaleTimeString()}
+                            </div>
+                          </td>
+
+                          <td>{Math.round(t.duration_ms ?? 0)} ms</td>
+                          <td>{t.span_count}</td>
+                          <td>{(t.input_tokens + t.output_tokens).toLocaleString()}</td>
+
+                          <td>
+                            <span className={'status-pill ' + (t.has_error ? 'failed' : 'success')}>
+                              {t.has_error ? 'Error' : 'Success'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+
+                      {filteredTraces.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="empty-table">
+                            No traces found.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="trace-detail-panel">
+                <div className="panel-title">
+                  <span>Trace Details</span>
+                  {selected && (
+                    <span className="trace-id">{selected.slice(0, 12)}...</span>
+                  )}
+                </div>
+
+                {selected ? (
+                  <>
+                    <div className="detail-summary">
+                      <div className="detail-label">Selected Trace ID</div>
+                      <div className="detail-value">{selected}</div>
+                    </div>
+
+                    <div className="waterfall-heading">
+                      <span>Span Waterfall</span>
+                      <span className="waterfall-legend">
+                        <span className="legend-dot llm" /> LLM
+                        <span className="legend-dot tool" /> Tool
+                      </span>
+                    </div>
+
+                    <Waterfall
+                      spans={selected ? spans : []}
+                      selectedSpanId={selectedSpan?.span_id ?? null}
+                      onSelect={setSelectedSpan}
+                    />
+
+                    {selectedSpan && (
+                      <div className="span-detail">
+                        <div className="panel-title">
+                          <span>Span Details</span>
+                          <button onClick={() => setSelectedSpan(null)}>
+                            Close
+                          </button>
+                        </div>
+
+                        <div className="detail-summary">
+                          <div className="detail-label">Span Name</div>
+                          <div className="detail-value">{selectedSpan.name}</div>
+                        </div>
+
+                        <div className="span-detail-grid">
+                          <div>
+                            <div className="detail-label">Status</div>
+                            <div className="detail-value">{selectedSpan.status}</div>
+                          </div>
+
+                          <div>
+                            <div className="detail-label">Duration</div>
+                            <div className="detail-value">
+                              {selectedSpan.duration_ms.toFixed(2)} ms
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="detail-label">Model</div>
+                            <div className="detail-value">{selectedSpan.model ?? 'N/A'}</div>
+                          </div>
+
+                          <div>
+                            <div className="detail-label">Input Tokens</div>
+                            <div className="detail-value">
+                              {selectedSpan.input_tokens.toLocaleString()}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="detail-label">Output Tokens</div>
+                            <div className="detail-value">
+                              {selectedSpan.output_tokens.toLocaleString()}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="detail-label">Estimated Cost</div>
+                            <div className="detail-value">
+                              ${selectedSpan.cost_usd.toFixed(6)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="detail-summary">
+                          <div className="detail-label">Span ID</div>
+                          <div className="detail-value">{selectedSpan.span_id}</div>
+                        </div>
+
+                        <div className="detail-summary">
+                          <div className="detail-label">Parent Span ID</div>
+                          <div className="detail-value">
+                            {selectedSpan.parent_id ?? 'Root Span'}
+                          </div>
+                        </div>
+
+                        <div className="detail-summary">
+                          <div className="detail-label">Start Time</div>
+                          <div className="detail-value">
+                            {new Date(selectedSpan.start_time).toLocaleString()}
+                          </div>
+                        </div>
+
+                        <div className="detail-summary">
+                          <div className="detail-label">Attributes</div>
+                          <pre className="span-attributes">
+                            {JSON.stringify(selectedSpan.attributes, null, 2)}
+                          </pre>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="empty-detail">
+                    <div className="empty-icon">⌁</div>
+                    <div className="empty-title">No trace selected</div>
+                    <p>Select a trace from the table to inspect its execution.</p>
+                  </div>
                 )}
               </div>
-
-              {selected ? (
-                <>
-                  <div className="detail-summary">
-                    <div className="detail-label">Selected Trace ID</div>
-                    <div className="detail-value">{selected}</div>
-                  </div>
-
-                  <div className="waterfall-heading">
-                    <span>Span Waterfall</span>
-                    <span className="waterfall-legend">
-                      <span className="legend-dot llm" /> LLM
-                      <span className="legend-dot tool" /> Tool
-                    </span>
-                  </div>
-
-                  <Waterfall spans={selected ? spans : []} />
-                </>
-              ) : (
-                <div className="empty-detail">
-                  <div className="empty-icon">⌁</div>
-                  <div className="empty-title">No trace selected</div>
-                  <p>Select a trace from the table to inspect its execution.</p>
-                </div>
-              )}
             </div>
-          </div>
-        </section>
+          </section>
         )}
 
         <footer className="footer">

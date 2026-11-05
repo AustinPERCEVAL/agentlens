@@ -722,3 +722,132 @@ tr.sel td {
     padding: 12px;
   }
 }
+
+
+/* Span detail panel */
+.span-detail {
+  margin-top: 18px;
+  border: 1px solid #303653;
+  border-radius: 12px;
+  background: #12151d;
+  overflow: hidden;
+}
+
+.span-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #242833;
+  background: #171a23;
+}
+
+.span-detail-header h3 {
+  color: #c7d2fe;
+}
+
+.span-detail-close {
+  padding: 6px 10px;
+  border: 1px solid #303653;
+  border-radius: 7px;
+  background: #222440;
+  color: #c7d2fe;
+  font-size: 12px;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.span-detail-close:hover {
+  background: #2b2e50;
+  border-color: #6366f1;
+}
+
+.span-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.span-detail-item {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #242833;
+  border-radius: 8px;
+  background: #0e1017;
+}
+
+.span-detail-item .detail-label {
+  margin-bottom: 7px;
+}
+
+.span-detail-item .detail-value {
+  font-family: monospace;
+  font-size: 12px;
+}
+
+.span-attributes {
+  padding: 16px 20px 20px;
+  border-top: 1px solid #242833;
+}
+
+.span-attributes pre {
+  max-height: 320px;
+  margin: 10px 0 0;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid #262b36;
+  border-radius: 8px;
+  background: #0b0d12;
+  color: #a7f3d0;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wf-row {
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.wf-row:hover {
+  background: #191d28;
+  border-color: #303653;
+}
+
+.wf-row.selected {
+  background: #222440;
+  border-color: #6366f1;
+}
+
+.wf-row.selected .wf-label {
+  color: #c7d2fe;
+}
+
+.wf-row:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .span-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .span-detail-grid {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+
+  .span-detail-header,
+  .span-attributes {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
