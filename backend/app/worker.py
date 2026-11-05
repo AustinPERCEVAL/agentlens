@@ -1,4 +1,3 @@
-
 import datetime as dt
 import json
 
@@ -13,6 +12,11 @@ from app.redact import redact_value
 
 
 STREAM, GROUP, CONSUMER = "spans", "workers", "worker-1"
+DLQ = "spans:dead"
+
+CLAIM_IDLE_MS = 60_000
+MAX_DELIVERIES = 5
+BATCH_SIZE = 10
 
 
 def ensure_group(r):
@@ -57,12 +61,78 @@ def handle(fields):
 
     rows = [to_row(project_id, s) for s in spans]
 
+    if not rows:
+        return
+
     with SessionLocal() as db:
         stmt = insert(Span).values(rows).on_conflict_do_nothing(
             constraint="uq_trace_span"
         )
         db.execute(stmt)
         db.commit()
+
+
+def delivery_count(r, msg_id):
+    pending = r.xpending_range(
+        STREAM,
+        GROUP,
+        min=msg_id,
+        max=msg_id,
+        count=1,
+    )
+
+    if not pending:
+        return 1
+
+    return pending[0]["times_delivered"]
+
+
+def dead_letter(r, msg_id, fields, attempts, error):
+    dead_fields = dict(fields)
+    dead_fields[b"_source_id"] = msg_id
+    dead_fields[b"_failure"] = str(error).encode("utf-8")[:1000]
+    dead_fields[b"_deliveries"] = str(attempts).encode("utf-8")
+
+    # Add to DLQ and acknowledge original atomically.
+    pipe = r.pipeline(transaction=True)
+    pipe.xadd(DLQ, dead_fields)
+    pipe.xack(STREAM, GROUP, msg_id)
+    pipe.execute()
+
+    print(
+        f"dead-lettered {msg_id} after {attempts} deliveries: {error}",
+        flush=True,
+    )
+
+
+def process_message(r, msg_id, fields):
+    try:
+        handle(fields)
+        r.xack(STREAM, GROUP, msg_id)
+    except Exception as e:
+        attempts = delivery_count(r, msg_id)
+
+        if attempts >= MAX_DELIVERIES:
+            dead_letter(r, msg_id, fields, attempts, e)
+        else:
+            print(
+                f"failed {msg_id}, delivery {attempts}/{MAX_DELIVERIES}: {e}",
+                flush=True,
+            )
+
+
+def reclaim_pending(r):
+    result = r.xautoclaim(
+        STREAM,
+        GROUP,
+        CONSUMER,
+        min_idle_time=CLAIM_IDLE_MS,
+        start_id="0-0",
+        count=BATCH_SIZE,
+    )
+
+    _next_id, messages, _deleted_ids = result
+    return messages
 
 
 def main():
@@ -73,24 +143,35 @@ def main():
     )
 
     ensure_group(r)
-    print("worker started")
+    print("worker started", flush=True)
 
     while True:
-        resp = r.xreadgroup(
-            GROUP,
-            CONSUMER,
-            {STREAM: ">"},
-            count=10,
-            block=5000,
-        )
+        # Recover messages left pending by a previous failed attempt.
+        try:
+            pending_messages = reclaim_pending(r)
 
-        for _stream, messages in resp:
-            for msg_id, fields in messages:
-                try:
-                    handle(fields)
-                    r.xack(STREAM, GROUP, msg_id)
-                except Exception as e:
-                    print("failed", msg_id, e)
+            for msg_id, fields in pending_messages:
+                process_message(r, msg_id, fields)
+
+        except Exception as e:
+            print(f"pending recovery failed: {e}", flush=True)
+
+        # Read fresh messages.
+        try:
+            resp = r.xreadgroup(
+                GROUP,
+                CONSUMER,
+                {STREAM: ">"},
+                count=BATCH_SIZE,
+                block=5000,
+            )
+
+            for _stream, messages in resp:
+                for msg_id, fields in messages:
+                    process_message(r, msg_id, fields)
+
+        except Exception as e:
+            print(f"stream read failed: {e}", flush=True)
 
 
 if __name__ == "__main__":
