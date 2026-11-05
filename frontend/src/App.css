@@ -531,9 +531,9 @@ tr.sel td {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #b5bdca;
+  color: #d0d7e2;
   font-family: monospace;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .wf-track {

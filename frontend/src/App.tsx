@@ -74,7 +74,11 @@ function Waterfall({ spans }: { spans: SpanRow[] }) {
     <div className="waterfall">
       {spans.map((s, i) => (
         <div className="wf-row" key={s.span_id}>
-          <div className="wf-label" style={{ paddingLeft: depthOf(s) * 14 }}>
+          <div
+            className="wf-label"
+            style={{ paddingLeft: depthOf(s) * 20 }}
+          >
+            {depthOf(s) > 0 ? '↳ ' : '▸ '}
             {s.name}
           </div>
 
