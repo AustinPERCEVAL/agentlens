@@ -56,6 +56,7 @@ agentlens/
 │   ├── latest.json
 │   └── comment.md
 └── README.md
+```
 ## Screenshots
 
 ### Dashboard
