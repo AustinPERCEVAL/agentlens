@@ -1,6 +1,6 @@
 
 import gzip
-
+from app.redact import redact_value
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
@@ -30,17 +30,17 @@ def parse_otlp(body: bytes, encoding: str = "") -> list[dict]:
     for rs in req.resource_spans:
         for ss in rs.scope_spans:
             for s in ss.spans:
-                attrs = {
+                attrs = redact_value({
                     kv.key: _any_value(kv.value)
                     for kv in s.attributes
-                }
+                })
 
                 spans.append(
                     {
                         "trace_id": s.trace_id.hex(),
                         "span_id": s.span_id.hex(),
                         "parent_id": s.parent_span_id.hex() or None,
-                        "name": s.name,
+                        "name": redact_value(s.name),
                         "start_ns": s.start_time_unix_nano,
                         "duration_ms": (
                             s.end_time_unix_nano - s.start_time_unix_nano
