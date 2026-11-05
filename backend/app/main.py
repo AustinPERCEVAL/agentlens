@@ -5,15 +5,14 @@ import redis
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-import app.models  # noqa: F401
+
 from app.auth import get_project_id
 from app.config import settings
-from app.db import Base, engine
 from app.ingest import parse_otlp
 from app.routes_read import router
 
 
-Base.metadata.create_all(engine)
+
 
 app = FastAPI(title="AgentLens")
 app.include_router(router)
