@@ -140,14 +140,11 @@ export default function App() {
   }, [key, onlyErrors])
 
   useEffect(() => {
-    if (!selected) {
-      setSpans([])
-      return
-    }
+  if (!selected) return
 
-    api<SpanRow[]>('/api/traces/' + selected, key)
-      .then(setSpans)
-      .catch((e) => setError(String(e)))
+  api<SpanRow[]>('/api/traces/' + selected, key)
+    .then(setSpans)
+    .catch((e) => setError(String(e)))
   }, [selected, key])
 
   const filteredTraces = traces.filter((t) => {
@@ -438,7 +435,7 @@ export default function App() {
                     </span>
                   </div>
 
-                  <Waterfall spans={spans} />
+                  <Waterfall spans={selected ? spans : []} />
                 </>
               ) : (
                 <div className="empty-detail">
