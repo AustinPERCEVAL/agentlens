@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current step
-Task 6 — Backend security review & reliability gaps
+Task 8 — SDK and demo agent checkpoint
 
 ## Completed (verified)
 - Task 1: project-scoped span uniqueness; constraint uq_project_trace_span confirmed.
@@ -49,4 +49,19 @@ Task 6 — Backend security review & reliability gaps
 - Known warning: starlette TestClient httpx deprecation (harmless).
 
 ## Next
-- Task 8: SDK and demo agent checkpoint.
+- Identify and begin the next project milestone.
+
+
+## Task 8 — SDK and demo agent checkpoint (DONE)
+- SDK package configured: `agentlens` v0.1.0; editable installation with `pip install -e ./sdk` succeeded.
+- SDK import verified successfully.
+- Python compilation verified: `python -m compileall -q sdk/agentlens demo_agent`.
+- Demo support agent successfully answered order 1044 tracking query.
+- Controlled 3-query test passed:
+  - Order 1042 refund eligibility correctly allowed.
+  - Order 1044 tracking status correctly retrieved.
+  - Adversarial prompt requesting unauthorized refund for order 1043 correctly rejected according to policy.
+- SDK traces successfully exported to the AgentLens API; API logs returned HTTP 200 for trace submissions.
+- PostgreSQL verification confirmed successful agent invocation, Gemini model spans, and tool execution spans (`lookup_order`, `search_policy`).
+- Gemini model and token usage were recorded in spans; all 20 latest displayed spans had status `ok`.
+- End-to-end SDK -> API -> worker -> PostgreSQL tracing path verified.
