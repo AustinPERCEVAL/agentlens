@@ -79,13 +79,13 @@ Results:
 | HTTP failures | 0 |
 | Network errors | 0 |
 | Elapsed time | 2.04 seconds |
-| Requests per second | 245.62 |
-| Successful requests per second | 245.62 |
-| Spans per second | 2,456.19 |
-| P50 latency | 25.96 ms |
-| P95 latency | 54.03 ms |
-| P99 latency | 192.76 ms |
-| Maximum latency | 197.07 ms |
+| Requests per second | 245.22 |
+| Successful requests per second | 245.22 |
+| Spans per second | 2,452.23 |
+| P50 latency | 27.43 ms |
+| P95 latency | 58.79 ms |
+| P99 latency | 111.83 ms |
+| Maximum latency | 124.08 ms |
 
 The test completed with all requests receiving HTTP 200 responses. These measurements represent the tested local workload and should not be interpreted as a guarantee of production capacity.
 
@@ -104,4 +104,42 @@ Options:
 - `--timeout`: Request timeout in seconds
 - `--output`: JSON report output path
 
-The endpoint and API key are configured through `AGENTLENS_ENDPOINT` and `AGENTLENS_API_KEY` environment
+The endpoint and API key are configured through `AGENTLENS_ENDPOINT` and `AGENTLENS_API_KEY` environment variables.
+
+## Project Structure
+
+```text
+agentlens/
+├── evals/
+│   ├── baseline.json
+│   ├── labels.csv
+│   ├── calibrate.py
+│   └── compare.py
+├── scripts/
+│   └── load_test.py
+├── results/
+│   ├── latest.json
+│   ├── comment.md
+│   ├── retry_test.json
+│   ├── stability_test.json
+│   └── load_test_latest.json
+└── README.md
+```
+
+## Screenshots
+
+### Dashboard
+
+![AgentLens Dashboard](docs/screenshots/dashboard.png)
+
+### Performance Metrics
+
+![Performance Metrics](docs/screenshots/performance_metrics.png)
+
+### Trace Explorer
+
+![Trace Explorer](docs/screenshots/trace_explorer.png)
+
+### Trace Waterfall
+
+![Trace Waterfall](docs/screenshots/trace_waterfall.png)
