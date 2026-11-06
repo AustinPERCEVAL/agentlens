@@ -10,3 +10,6 @@ dist/
 results/
 .DS_Store
 evals/candidate.json
+agentlens-backup.sql
+agentlens-audit.zip
+*.bin
