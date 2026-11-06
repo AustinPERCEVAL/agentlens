@@ -38,3 +38,15 @@ Task 6 — Backend security review & reliability gaps
 - 43 backend tests pass.
 - Accepted limitations: read routes are not rate limited; retention is run manually (no scheduler); CORS origins are hardcoded; fixed-window rate limiter allows short bursts at window edges.
 - Not yet proven by test: cross-project data isolation (code filters by project_id; test comes in Task 7).
+
+## Task 7 — Backend automated tests (DONE)
+- 82 backend tests pass (docker compose exec api python -m pytest -q).
+- Covered: redaction, rate limiting, retention safety, project isolation, auth (missing/invalid/wrong scheme),
+  gzip (valid, bomb, invalid, truncated), 1 MB limit (413), 500/501 span cap, unsupported encoding (400),
+  Redis down (503 + Retry-After), rate limit (429), duplicate spans stored once, same IDs in two projects both stored.
+- Isolation tests proven effective: removing the project_id filter from get_trace made 2 tests fail; restored afterwards.
+- Tests use temporary projects and a fake Redis; verified no leftover rows, real keys 1-3 untouched, real queue empty.
+- Known warning: starlette TestClient httpx deprecation (harmless).
+
+## Next
+- Task 8: SDK and demo agent checkpoint.
