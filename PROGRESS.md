@@ -29,3 +29,12 @@ Task 6 — Backend security review & reliability gaps
 - Windows + Git Bash
 - Repo: ~/projects/agentlens
 - Compose services: api, postgres, redis, worker
+
+## Task 6 — Security review (DONE)
+- Reviewed: API-key auth (SHA-256 hashed keys), project filtering on all read routes, CORS (localhost origins only), error responses.
+- Fixed: Redis stream grew forever -> processed messages now acked and deleted (XLEN stayed flat after new traffic, XPENDING 0).
+- Fixed: no rate limiting -> 600 req/min per project on /v1/traces, 429 + Retry-After (measured: 600 x 200, 700 x 429).
+- Fixed: no retention -> python -m app.prune --days N [--dry-run]; refuses N < 1 (verified with a fake 400-day-old span).
+- 43 backend tests pass.
+- Accepted limitations: read routes are not rate limited; retention is run manually (no scheduler); CORS origins are hardcoded; fixed-window rate limiter allows short bursts at window edges.
+- Not yet proven by test: cross-project data isolation (code filters by project_id; test comes in Task 7).
