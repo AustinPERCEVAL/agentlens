@@ -343,7 +343,7 @@ export default function App() {
           </>
         )}
 
-        {activePage === 'traces' && (
+        {(activePage === 'traces' || activePage === 'dashboard') && (
           <section className="trace-section">
             <div className="section-heading trace-heading">
               <div>
