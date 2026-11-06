@@ -1,4 +1,3 @@
-
 import json
 
 import redis
@@ -9,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.auth import get_project_id
 from app.config import settings
 from app.ingest import PayloadTooLarge, parse_otlp
+from app.ratelimit import rate_limit_retry_after
 from app.routes_read import router
 
 
@@ -55,6 +55,14 @@ async def ingest(
     request: Request,
     project_id: int = Depends(get_project_id),
 ):
+    retry_after = rate_limit_retry_after(r, project_id)
+    if retry_after:
+        return Response(
+            status_code=429,
+            content="rate limit exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     try:
         body = await read_limited_body(request)
 
