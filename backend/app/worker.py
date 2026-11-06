@@ -1,4 +1,3 @@
-
 import datetime as dt
 import json
 
@@ -88,16 +87,25 @@ def delivery_count(r, msg_id):
     return pending[0]["times_delivered"]
 
 
+def ack_and_delete(r, msg_id):
+    """Mark a message handled, then remove it so the stream cannot grow forever."""
+    pipe = r.pipeline(transaction=True)
+    pipe.xack(STREAM, GROUP, msg_id)
+    pipe.xdel(STREAM, msg_id)
+    pipe.execute()
+
+
 def dead_letter(r, msg_id, fields, attempts, error):
     dead_fields = dict(fields)
     dead_fields[b"_source_id"] = msg_id
     dead_fields[b"_failure"] = str(error).encode("utf-8")[:1000]
     dead_fields[b"_deliveries"] = str(attempts).encode("utf-8")
 
-    # Add to DLQ and acknowledge original atomically.
+    # Add to DLQ, acknowledge and remove the original atomically.
     pipe = r.pipeline(transaction=True)
     pipe.xadd(DLQ, dead_fields)
     pipe.xack(STREAM, GROUP, msg_id)
+    pipe.xdel(STREAM, msg_id)
     pipe.execute()
 
     print(
@@ -109,7 +117,7 @@ def dead_letter(r, msg_id, fields, attempts, error):
 def process_message(r, msg_id, fields):
     try:
         handle(fields)
-        r.xack(STREAM, GROUP, msg_id)
+        ack_and_delete(r, msg_id)
     except Exception as e:
         attempts = delivery_count(r, msg_id)
 
