@@ -1,0 +1,31 @@
+# PROGRESS
+
+## Current step
+Task 6 — Backend security review & reliability gaps
+
+## Completed (verified)
+- Task 1: project-scoped span uniqueness; constraint uq_project_trace_span confirmed.
+- Task 2: payload limits; 413 behavior tested (1 MB body, 8 MB gzip expansion).
+- Task 3: Redis failure handling; 503 + Retry-After tested; Redis restored.
+- Task 4: read API bounds; limit=5000 and offset=-1 both returned 422.
+- Task 5: privacy and redaction.
+  - redact.py redacts by key name and token pattern; timestamps and token counts are preserved.
+  - 34 backend tests pass (docker compose exec api python -m pytest -q).
+  - Live test with fake secret DUMMY_SECRET_12345: Postgres count 0, API/worker logs count 0, Redis stream count 0.
+  - Stored row shows [REDACTED] for authorization, password and api_key; marker value and input_tokens preserved.
+- Extra seed-created API key ID 4 removed; IDs 1-3 remain.
+
+## Known issues / limitations
+- Secrets written as plain prose inside free text (e.g. "my password is ...") are not detected.
+- Redis stream "spans" is never trimmed (XLEN was 762 after processing).
+- Frontend localStorage al_key was null at first check; user still has the key.
+
+## Next 3 tasks
+1. Review API-key auth, project isolation, CORS, error responses.
+2. Decide on Redis stream trimming and rate limiting.
+3. Task 7: expand backend regression tests.
+
+## Environment
+- Windows + Git Bash
+- Repo: ~/projects/agentlens
+- Compose services: api, postgres, redis, worker
