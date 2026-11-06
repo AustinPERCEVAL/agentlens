@@ -1,3 +1,4 @@
+
 import datetime as dt
 import json
 
@@ -66,7 +67,7 @@ def handle(fields):
 
     with SessionLocal() as db:
         stmt = insert(Span).values(rows).on_conflict_do_nothing(
-            constraint="uq_trace_span"
+            constraint="uq_project_trace_span"
         )
         db.execute(stmt)
         db.commit()

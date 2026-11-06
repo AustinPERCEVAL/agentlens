@@ -2,17 +2,17 @@
 import json
 
 import redis
+from redis.exceptions import RedisError
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-
 from app.auth import get_project_id
 from app.config import settings
-from app.ingest import parse_otlp
+from app.ingest import PayloadTooLarge, parse_otlp
 from app.routes_read import router
 
 
-
+MAX_REQUEST_BYTES = 1 * 1024 * 1024
 
 app = FastAPI(title="AgentLens")
 app.include_router(router)
@@ -24,7 +24,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-r = redis.Redis.from_url(settings.redis_url)
+r = redis.Redis.from_url(
+    settings.redis_url,
+    socket_timeout=5,
+    socket_connect_timeout=5,
+)
+
 STREAM = "spans"
 
 
@@ -33,29 +38,59 @@ def health():
     return {"status": "ok"}
 
 
+async def read_limited_body(request: Request) -> bytes:
+    body = bytearray()
+
+    async for chunk in request.stream():
+        body.extend(chunk)
+
+        if len(body) > MAX_REQUEST_BYTES:
+            raise PayloadTooLarge("request body exceeds 1 MB limit")
+
+    return bytes(body)
+
+
 @app.post("/v1/traces")
 async def ingest(
     request: Request,
     project_id: int = Depends(get_project_id),
 ):
-    body = await request.body()
-
     try:
+        body = await read_limited_body(request)
+
         spans = parse_otlp(
             body,
             request.headers.get("content-encoding", ""),
         )
+
+    except PayloadTooLarge as exc:
+        return Response(
+            status_code=413,
+            content=str(exc),
+        )
+
     except Exception:
-        return Response(status_code=400, content="bad OTLP payload")
+        return Response(
+            status_code=400,
+            content="bad OTLP payload",
+        )
 
     if spans:
-        r.xadd(
-            STREAM,
-            {
-                "project_id": project_id,
-                "spans": json.dumps(spans),
-            },
-        )
+        try:
+            r.xadd(
+                STREAM,
+                {
+                    "project_id": project_id,
+                    "spans": json.dumps(spans),
+                },
+            )
+
+        except RedisError:
+            return Response(
+                status_code=503,
+                content="ingestion queue unavailable",
+                headers={"Retry-After": "5"},
+            )
 
     return Response(
         content=b"",

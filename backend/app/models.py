@@ -43,7 +43,12 @@ class Span(Base):
     __tablename__ = "spans"
 
     __table_args__ = (
-        UniqueConstraint("trace_id", "span_id", name="uq_trace_span"),
+        UniqueConstraint(
+            "project_id",
+            "trace_id",
+            "span_id",
+            name="uq_project_trace_span",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
