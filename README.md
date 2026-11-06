@@ -33,6 +33,18 @@ A baseline evaluation was saved in `evals/baseline.json`.
 
 The candidate evaluation is compared against the baseline using the evaluation comparison gate. The gate checks whether candidate performance remains within the configured latency threshold.
 
+### Eval Gate Results
+
+The recorded comparison passed the configured evaluation gate.
+
+| Metric | Baseline | Candidate |
+|---|---:|---:|
+| Pass rate | 100.0% | 100.0% |
+| 95% confidence interval | 100.0%–100.0% | 100.0%–100.0% |
+| P95 latency | 10,550 ms | 14,714 ms |
+
+Although the gate passed, candidate P95 latency was approximately 39.5% higher than baseline. This latency regression is documented for transparency and should be considered in future optimization.
+
 ## LLM Judge Calibration
 
 The LLM judge was calibrated against 30 manually labelled evaluation results from the `support-core` dataset.
@@ -43,30 +55,53 @@ The LLM judge was calibrated against 30 manually labelled evaluation results fro
 
 The judge matched all human labels in this sample. However, the sample size is limited, so these results should be treated as preliminary and not as a guarantee of perfect judge reliability on unseen cases.
 
-## Project Structure
+## Load Test v2
 
-```text
-agentlens/
-├── evals/
-│   ├── baseline.json
-│   ├── labels.csv
-│   ├── calibrate.py
-│   └── compare.py
-├── results/
-│   ├── latest.json
-│   └── comment.md
-└── README.md
+The API load test is implemented in `scripts/load_test.py`. It sends batches of OpenTelemetry protobuf spans to the AgentLens trace ingestion endpoint.
+
+The test supports configurable request count, worker concurrency, timeout, and JSON report output. It reports successful requests, HTTP failures, network errors, request throughput, span throughput, and P50/P95/P99/max latency.
+
+### Recorded Load Test Results
+
+Test configuration:
+
+- Requests: 500
+- Concurrent workers: 8
+- Spans per request: 10
+- Total spans: 5,000
+- Timeout: 30 seconds
+
+Results:
+
+| Metric | Result |
+|---|---:|
+| Successful requests | 500/500 (100%) |
+| HTTP failures | 0 |
+| Network errors | 0 |
+| Elapsed time | 2.04 seconds |
+| Requests per second | 245.62 |
+| Successful requests per second | 245.62 |
+| Spans per second | 2,456.19 |
+| P50 latency | 25.96 ms |
+| P95 latency | 54.03 ms |
+| P99 latency | 192.76 ms |
+| Maximum latency | 197.07 ms |
+
+The test completed with all requests receiving HTTP 200 responses. These measurements represent the tested local workload and should not be interpreted as a guarantee of production capacity.
+
+The JSON report is saved at `results/load_test_latest.json`.
+
+Run the load test using:
+
+```bash
+python scripts/load_test.py --requests 500 --workers 8
 ```
-## Screenshots
 
-### Dashboard
-![AgentLens Dashboard](docs/screenshots/dashboard.png)
+Options:
 
-### Performance Metrics
-![Performance Metrics](docs/screenshots/performance_metrics.png)
+- `--requests`: Number of requests to send
+- `--workers`: Number of concurrent workers
+- `--timeout`: Request timeout in seconds
+- `--output`: JSON report output path
 
-### Trace Explorer
-![Trace Explorer](docs/screenshots/trace_explorer.png)
-
-### Trace Waterfall
-![Trace Waterfall](docs/screenshots/trace_waterfall.png)
+The endpoint and API key are configured through `AGENTLENS_ENDPOINT` and `AGENTLENS_API_KEY` environment
