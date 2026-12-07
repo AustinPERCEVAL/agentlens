@@ -32,9 +32,13 @@ def main():
     cand_cases = case_rates(cand)
 
     drop = base["pass_rate"] - cand["pass_rate"]
+
+    missing_cases = sorted(set(base_cases) - set(cand_cases))
+    extra_cases = sorted(set(cand_cases) - set(base_cases))
+
     worse = [
-        c for c, v in cand_cases.items()
-        if v < base_cases.get(c, 1.0)
+        c for c in sorted(set(base_cases) & set(cand_cases))
+        if cand_cases[c] < base_cases[c]
     ]
 
     reasons = []
@@ -50,6 +54,27 @@ def main():
         > base["p95_latency_ms"] * args.max_latency_ratio
     ):
         reasons.append("p95 latency rose more than allowed")
+
+    if worse:
+        details = [
+            f"{c} ({base_cases[c]:.1%} -> {cand_cases[c]:.1%})"
+            for c in worse
+        ]
+        reasons.append(
+            "per-case regression detected: " + ", ".join(details)
+        )
+
+    if missing_cases:
+        reasons.append(
+            "candidate is missing baseline cases: "
+            + ", ".join(missing_cases)
+        )
+
+    if extra_cases:
+        reasons.append(
+            "candidate contains unexpected cases: "
+            + ", ".join(extra_cases)
+        )
 
     status = "FAILED" if reasons else "PASSED"
 
@@ -72,6 +97,16 @@ def main():
 
     if worse:
         lines.append("Cases that got worse: " + ", ".join(worse))
+
+    if missing_cases:
+        lines.append(
+            "Missing candidate cases: " + ", ".join(missing_cases)
+        )
+
+    if extra_cases:
+        lines.append(
+            "Unexpected candidate cases: " + ", ".join(extra_cases)
+        )
 
     if cand["flaky_cases"]:
         lines.append(

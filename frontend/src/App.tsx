@@ -130,7 +130,15 @@ export default function App() {
   const [activePage, setActivePage] = useState<'dashboard' | 'traces'>('dashboard')
 
   useEffect(() => {
-    if (!key) return
+    if (!key) {
+      localStorage.removeItem('al_key')
+      setSummary(null)
+      setTraces([])
+      setSelected(null)
+      setSpans([])
+      setSelectedSpan(null)
+      return
+    }
 
     localStorage.setItem('al_key', key)
 
@@ -343,7 +351,7 @@ export default function App() {
           </>
         )}
 
-        {activePage === 'traces' && (
+        {(activePage === 'traces' || activePage === 'dashboard') && (
           <section className="trace-section">
             <div className="section-heading trace-heading">
               <div>

@@ -8,13 +8,61 @@ on:
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: agentlens
+          POSTGRES_PASSWORD: agentlens
+          POSTGRES_DB: agentlens
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U agentlens -d agentlens"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://agentlens:agentlens@localhost:5432/agentlens
+      REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
-      - run: cd backend && python -m pytest
+      - run: cd backend && python -m alembic upgrade head && python -m pytest -q
+
+  eval-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt
+      - run: pip install -e ./sdk
+      - run: python -m pytest evals/test_compare.py evals/test_evals.py -q
+
+  sdk-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt
+      - run: pip install -e ./sdk
+      - run: python -m pytest sdk/tests/test_tracing.py -q
 
   frontend-build:
     runs-on: ubuntu-latest
