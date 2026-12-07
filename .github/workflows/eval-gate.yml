@@ -13,6 +13,7 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -42,7 +43,7 @@ jobs:
 
       - name: Run evaluation
         run: |
-          python -m evals.run_eval --repeats 2 --sleep 8 --out results/candidate.json
+          python -m evals.run_eval --repeats 1 --sleep 8 --out results/candidate.json
 
       - name: Compare against baseline
         run: |

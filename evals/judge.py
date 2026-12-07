@@ -12,7 +12,14 @@ MODEL = os.environ.get("JUDGE_MODEL") or os.environ.get(
     "GEMINI_MODEL", "gemini-flash-latest"
 )
 
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+_client = None
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    return _client
 
 
 def judge_answer(case: dict, answer: str) -> dict:
@@ -26,7 +33,7 @@ def judge_answer(case: dict, answer: str) -> dict:
         "and reason (one short sentence)."
     )
 
-    resp = client.models.generate_content(
+    resp = _get_client().models.generate_content(
         model=MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
