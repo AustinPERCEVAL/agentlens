@@ -13,6 +13,14 @@ from evals.judge import judge_answer
 
 
 def bootstrap_ci(values, n=2000):
+    """Deterministic 95% bootstrap CI over per-case pass rates.
+
+    Resamples per-case rates (not individual repeat runs) so repeated trials
+    for the same case are not treated as independent observations.
+    """
+    if not values:
+        return 0.0, 0.0
+
     rng = random.Random(0)
     means = sorted(
         sum(rng.choices(values, k=len(values))) / len(values)
@@ -21,7 +29,7 @@ def bootstrap_ci(values, n=2000):
     return means[int(n * 0.025)], means[int(n * 0.975) - 1]
 
 
-def run_with_retry(func, *args, max_attempts=3):
+def run_with_retry(func, *args, max_attempts=3, slept_ms=None):
     for attempt in range(max_attempts):
         try:
             return func(*args)
@@ -44,6 +52,8 @@ def run_with_retry(func, *args, max_attempts=3):
                 raise
 
             wait_seconds = 15 * (attempt + 1)
+            if slept_ms is not None:
+                slept_ms[0] += wait_seconds * 1000
 
             print(
                 f"Temporary API error. "
@@ -74,18 +84,20 @@ def main():
 
     for case in data["cases"]:
         for rep in range(args.repeats):
+            slept_ms = [0.0]
             start = time.time()
             error = None
 
             try:
                 answer = run_with_retry(
                     support_agent,
-                    case["input"]
+                    case["input"],
+                    slept_ms=slept_ms,
                 )
             except Exception as e:
                 answer, error = "", str(e)
 
-            latency_ms = (time.time() - start) * 1000
+            latency_ms = max(0.0, (time.time() - start) * 1000 - slept_ms[0])
             tools = agentlens.get_tools_called()
 
             checks = run_checks(
@@ -146,12 +158,12 @@ def main():
         for v in per_case.values()
     ]
 
-    pass_rate = sum(case_rates) / len(case_rates)
+    pass_rate = sum(case_rates) / len(case_rates) if case_rates else 0.0
 
     lo, hi = bootstrap_ci(case_rates)
 
     latencies = sorted(r["latency_ms"] for r in rows)
-    p95 = latencies[int(0.95 * (len(latencies) - 1))]
+    p95 = latencies[int(0.95 * (len(latencies) - 1))] if latencies else 0.0
 
     flaky = [
         cid for cid, v in per_case.items()

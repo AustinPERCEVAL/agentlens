@@ -33,6 +33,7 @@ def to_row(project_id, s):
     in_t = int(a.get("gen_ai.usage.input_tokens") or 0)
     out_t = int(a.get("gen_ai.usage.output_tokens") or 0)
     model = a.get("gen_ai.request.model")
+    model_str = str(model)[:100] if model is not None else None
 
     return {
         "project_id": project_id,
@@ -40,17 +41,17 @@ def to_row(project_id, s):
         "span_id": s["span_id"],
         "parent_id": s["parent_id"],
         "name": s["name"][:300],
-        "kind": str(a.get("gen_ai.operation.name") or ""),
+        "kind": str(a.get("gen_ai.operation.name") or "")[:40],
         "start_time": dt.datetime.fromtimestamp(
             s["start_ns"] / 1e9,
             tz=dt.timezone.utc,
         ),
-        "duration_ms": s["duration_ms"],
+        "duration_ms": max(0.0, float(s["duration_ms"])),
         "status": s["status"],
-        "model": model,
+        "model": model_str,
         "input_tokens": in_t,
         "output_tokens": out_t,
-        "cost_usd": compute_cost(model, in_t, out_t),
+        "cost_usd": compute_cost(model_str, in_t, out_t),
         "attributes": a,
     }
 

@@ -33,6 +33,13 @@ jobs:
           pip install -r backend/requirements.txt
           pip install -e sdk
 
+      - name: Verify Gemini configuration
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "GEMINI_API_KEY secret is not configured (or unavailable on fork PR)." >&2
+            exit 1
+          fi
+
       - name: Run evaluation
         run: |
           python -m evals.run_eval --repeats 2 --sleep 8 --out results/candidate.json
@@ -40,6 +47,16 @@ jobs:
       - name: Compare against baseline
         run: |
           python -m evals.compare --baseline evals/baseline.json --candidate results/candidate.json
+
+      - name: Upload evaluation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: |
+            results/candidate.json
+            results/comment.md
+          if-no-files-found: ignore
 
       - name: Comment evaluation results on PR
         if: always() && hashFiles('results/comment.md') != ''

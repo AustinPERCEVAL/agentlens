@@ -95,9 +95,10 @@ def parse_otlp(body: bytes, encoding: str = "") -> list[dict]:
                         "parent_id": s.parent_span_id.hex() or None,
                         "name": redact_value(s.name),
                         "start_ns": s.start_time_unix_nano,
-                        "duration_ms": (
-                            s.end_time_unix_nano - s.start_time_unix_nano
-                        ) / 1e6,
+                        "duration_ms": max(
+                            0.0,
+                            (s.end_time_unix_nano - s.start_time_unix_nano) / 1e6,
+                        ),
                         "status": "error" if s.status.code == 2 else "ok",
                         "attributes": attrs,
                     }
