@@ -78,6 +78,8 @@ services:
   dashboard:
     build:
       context: ./frontend
+      additional_contexts:
+        evals: ./evals
       args:
         VITE_API_URL: http://localhost:8000
     ports:
@@ -86,6 +88,22 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+
+  # Optional demo traffic, so you can see traces without Python installed:
+  #   docker compose run --rm demo
+  # It creates an API key, sends 30 simulated agent runs and prints the key.
+  demo:
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: docker/demo.Dockerfile
+    command: ["30"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://agentlens:agentlens@postgres:5432/agentlens
+      AGENTLENS_ENDPOINT: http://api:8000/v1/traces
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

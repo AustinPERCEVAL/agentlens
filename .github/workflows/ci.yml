@@ -105,6 +105,25 @@ jobs:
           exit 1
       - name: Check dashboard is served
         run: curl -sf http://localhost:5173 | grep -q '<div id="root">'
+      - name: One-command demo (docker compose run --rm demo) works
+        run: |
+          OUT=$(docker compose run --rm -T demo 5)
+          echo "$OUT" | grep -v '^   al_'
+          KEY=$(echo "$OUT" | grep -oE 'al_[A-Za-z0-9_-]+' | head -n 1)
+          echo "::add-mask::$KEY"
+          for i in $(seq 1 20); do
+            COUNT=$(curl -s -H "Authorization: Bearer $KEY" \
+              http://localhost:8000/api/project | python -c "import json,sys; print(json.load(sys.stdin)['traces'])")
+            echo "traces=$COUNT"
+            [ "$COUNT" -ge 5 ] && exit 0
+            sleep 3
+          done
+          exit 1
+      - name: Check the new dashboard API routes answer
+        run: |
+          for path in metrics/timeseries metrics/breakdown "traces?q=lookup_order"; do
+            curl -sf -H "Authorization: Bearer $AGENTLENS_API_KEY" "http://localhost:8000/api/$path" > /dev/null
+          done
       - name: Show logs on failure
         if: failure()
         run: docker compose logs --tail 100

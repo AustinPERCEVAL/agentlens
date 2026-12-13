@@ -19,13 +19,36 @@ def _capture() -> bool:
     return os.environ.get("AGENTLENS_CAPTURE_CONTENT", "0") == "1"
 
 
+def _preview(args, kwargs) -> str:
+    """Readable, bounded text for captured inputs.
+
+    A single positional argument is shown as itself ("Where is my order?")
+    rather than as a Python tuple ("('Where is my order?',)").
+    """
+    if len(args) == 1 and not kwargs:
+        value = args[0]
+    elif kwargs and not args:
+        value = kwargs
+    else:
+        value = {"args": list(args), **kwargs} if kwargs else list(args)
+
+    return str(value)[:500]
+
+
 def init(api_key=None, endpoint=None):
     global _tracer, _provider
 
     if os.environ.get("AGENTLENS_DISABLED") == "1":
         return
 
-    api_key = api_key or os.environ["AGENTLENS_API_KEY"]
+    api_key = api_key or os.environ.get("AGENTLENS_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError(
+            "AgentLens: no API key. Pass init(api_key=...) or set the "
+            "AGENTLENS_API_KEY environment variable (create a key with "
+            "`docker compose exec api python -m app.seed`). "
+            "Set AGENTLENS_DISABLED=1 to turn tracing off."
+        )
     endpoint = endpoint or os.environ.get(
         "AGENTLENS_ENDPOINT",
         "http://localhost:8000/v1/traces",
@@ -73,7 +96,7 @@ def trace_agent(name: str):
                 if _capture():
                     span.set_attribute(
                         "agent.input",
-                        str(args or kwargs)[:500],
+                        _preview(args, kwargs),
                     )
 
                 try:
@@ -104,7 +127,7 @@ def trace_tool(fn):
             if _capture():
                 span.set_attribute(
                     "tool.arguments",
-                    str(kwargs or args)[:500],
+                    _preview(args, kwargs),
                 )
 
             try:
