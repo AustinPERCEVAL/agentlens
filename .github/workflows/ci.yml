@@ -71,4 +71,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: cd frontend && npm ci && npm run build
+      - run: cd frontend && npm ci && npm run lint && npm run build

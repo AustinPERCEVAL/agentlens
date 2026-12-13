@@ -503,6 +503,26 @@ tr.sel td {
   font-size: 13px;
 }
 
+.live-badge.offline {
+  color: #9299a8;
+  background: #1a1d26;
+  border-color: #2a2f3c;
+}
+
+.notice {
+  padding: 12px 14px;
+  margin: 16px 0;
+  border: 1px solid #2a2f3c;
+  border-radius: 8px;
+  background: #12151d;
+  color: #9299a8;
+  font-size: 13px;
+}
+
+.notice code {
+  color: #c7d2fe;
+}
+
 /* Waterfall */
 .waterfall-heading {
   display: flex;
