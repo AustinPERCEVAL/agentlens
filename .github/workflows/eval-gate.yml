@@ -5,6 +5,13 @@ on:
     paths:
       - "demo_agent/**"
       - "evals/**"
+  workflow_dispatch:
+
+# One evaluation at a time per PR: a newer push cancels the older run so two
+# runs never compete for the same Gemini quota.
+concurrency:
+  group: eval-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -13,6 +20,7 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -33,16 +41,36 @@ jobs:
           pip install -r backend/requirements.txt
           pip install -e sdk
 
+      - name: Verify Gemini configuration
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "GEMINI_API_KEY secret is not configured (or unavailable on fork PR)." >&2
+            exit 1
+          fi
+
       - name: Run evaluation
         run: |
-          python -m evals.run_eval --repeats 2 --sleep 8 --out results/candidate.json
+          # --sleep spaces out cases to stay under free-tier rate limits.
+          # Runs that still hit quota errors are marked as API errors, not
+          # agent failures; compare.py reports INCONCLUSIVE if there are many.
+          python -m evals.run_eval --repeats 1 --sleep 15 --out results/candidate.json
 
       - name: Compare against baseline
         run: |
           python -m evals.compare --baseline evals/baseline.json --candidate results/candidate.json
 
+      - name: Upload evaluation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: |
+            results/candidate.json
+            results/comment.md
+          if-no-files-found: ignore
+
       - name: Comment evaluation results on PR
-        if: always() && hashFiles('results/comment.md') != ''
+        if: always() && github.event_name == 'pull_request' && hashFiles('results/comment.md') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

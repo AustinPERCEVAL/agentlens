@@ -1,0 +1,31 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Git and Python environments
+.git/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend and unrelated project code
+frontend/
+sdk/
+demo_agent/
+evals/
+docs/
+results/
+
+# Local backups and test payloads
+*.zip
+*.sql
+*.bin
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

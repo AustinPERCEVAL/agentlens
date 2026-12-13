@@ -16,7 +16,14 @@ load_dotenv()
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 SYSTEM = Path(__file__).with_name("prompt.txt").read_text(encoding="utf-8")
 
-client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+_client = None
+
+
+def _get_client():
+    global _client
+    if _client is None:
+        _client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    return _client
 
 
 @trace_agent("support-agent")
@@ -38,7 +45,7 @@ def support_agent(question: str) -> str:
 
     for _ in range(6):
         with llm_span(MODEL) as span:
-            resp = client.models.generate_content(
+            resp = _get_client().models.generate_content(
                 model=MODEL,
                 contents=contents,
                 config=config,

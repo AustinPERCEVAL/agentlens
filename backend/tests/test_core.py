@@ -1,6 +1,7 @@
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from app.ingest import parse_otlp
 from app.redact import redact_text
+from app.worker import to_row
 
 
 def test_redact_email_and_phone():
@@ -46,4 +47,40 @@ def test_parse_otlp_redacts_sensitive_data():
     spans = parse_otlp(req.SerializeToString())
 
     assert spans[0]["name"] == "chat [EMAIL]"
-    assert spans[0]["attributes"]["user.email"] == "[EMAIL]" 
+    assert spans[0]["attributes"]["user.email"] == "[EMAIL]"
+
+
+def test_parse_otlp_clamps_negative_duration():
+    req = ExportTraceServiceRequest()
+    span = req.resource_spans.add().scope_spans.add().spans.add()
+    span.trace_id = bytes.fromhex("0123456789abcdef0123456789abcdef")
+    span.span_id = bytes.fromhex("0123456789abcdef")
+    span.name = "clock-skew"
+    span.start_time_unix_nano = 2_000_000_000
+    span.end_time_unix_nano = 1_000_000_000
+
+    spans = parse_otlp(req.SerializeToString())
+    assert spans[0]["duration_ms"] == 0.0
+
+
+def test_to_row_truncates_long_fields():
+    row = to_row(
+        1,
+        {
+            "trace_id": "0" * 32,
+            "span_id": "1" * 16,
+            "parent_id": None,
+            "name": "n" * 400,
+            "start_ns": 1_000_000_000,
+            "duration_ms": -5.0,
+            "status": "ok",
+            "attributes": {
+                "gen_ai.operation.name": "k" * 80,
+                "gen_ai.request.model": "m" * 150,
+            },
+        },
+    )
+    assert len(row["name"]) == 300
+    assert len(row["kind"]) == 40
+    assert len(row["model"]) == 100
+    assert row["duration_ms"] == 0.0

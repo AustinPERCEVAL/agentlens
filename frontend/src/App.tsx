@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 
-const API = 'http://localhost:8000'
+const API = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
 
 type TraceRow = {
   trace_id: string
@@ -41,27 +41,47 @@ type Summary = {
   cost_usd: number
 }
 
+function describeStatus(status: number): string {
+  if (status === 401) return 'That API key was not accepted. Check it and try again.'
+  if (status === 429) return 'Too many requests. Retrying automatically.'
+  if (status >= 500) return 'The API had a problem (HTTP ' + status + '). Retrying automatically.'
+  return 'API request failed (HTTP ' + status + ').'
+}
+
+function describeError(e: unknown): string {
+  if (e instanceof TypeError) {
+    return 'Cannot reach the API at ' + API + '. Is it running?'
+  }
+  return e instanceof Error ? e.message : String(e)
+}
+
 async function api<T>(path: string, key: string): Promise<T> {
   const res = await fetch(API + path, {
     headers: { Authorization: 'Bearer ' + key },
   })
 
-  if (!res.ok) throw new Error('API error ' + res.status)
+  if (!res.ok) throw new Error(describeStatus(res.status))
 
   return (await res.json()) as T
 }
 
 function Waterfall({
   spans,
+  loading,
   selectedSpanId,
   onSelect,
 }: {
   spans: SpanRow[]
+  loading: boolean
   selectedSpanId: string | null
   onSelect: (span: SpanRow) => void
 }) {
+  if (loading) {
+    return <div className="empty">Loading spans…</div>
+  }
+
   if (spans.length === 0) {
-    return <div className="empty">Select a trace to inspect its spans.</div>
+    return <div className="empty">This trace has no spans yet.</div>
   }
 
   const starts = spans.map((s) => new Date(s.start_time).getTime())
@@ -122,7 +142,7 @@ export default function App() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [traces, setTraces] = useState<TraceRow[]>([])
   const [selected, setSelected] = useState<string | null>(null)
-  const [spans, setSpans] = useState<SpanRow[]>([])
+  const [spansFor, setSpansFor] = useState<{ traceId: string; rows: SpanRow[] } | null>(null)
   const [selectedSpan, setSelectedSpan] = useState<SpanRow | null>(null)
   const [onlyErrors, setOnlyErrors] = useState(false)
   const [search, setSearch] = useState('')
@@ -130,13 +150,15 @@ export default function App() {
   const [activePage, setActivePage] = useState<'dashboard' | 'traces'>('dashboard')
 
   useEffect(() => {
-    if (!key) return
+    if (!key) {
+      localStorage.removeItem('al_key')
+      return
+    }
 
     localStorage.setItem('al_key', key)
 
     const load = async () => {
       try {
-        setError('')
 
         setSummary(await api<Summary>('/api/metrics/summary', key))
 
@@ -146,8 +168,9 @@ export default function App() {
             key,
           ),
         )
+        setError('')
       } catch (e) {
-        setError(String(e))
+        setError(describeError(e))
       }
     }
 
@@ -161,10 +184,38 @@ export default function App() {
   useEffect(() => {
     if (!selected) return
 
+    let cancelled = false
+
     api<SpanRow[]>('/api/traces/' + selected, key)
-      .then(setSpans)
-      .catch((e) => setError(String(e)))
+      .then((rows) => {
+        if (!cancelled) setSpansFor({ traceId: selected, rows })
+      })
+      .catch((e) => {
+        if (!cancelled) setError(describeError(e))
+      })
+
+    return () => {
+      cancelled = true
+    }
   }, [selected, key])
+
+  const connected = Boolean(key) && !error && summary !== null
+  const loading = Boolean(key) && !error && summary === null
+  const spans = selected && spansFor?.traceId === selected ? spansFor.rows : []
+  const spansLoading = selected !== null && spansFor?.traceId !== selected
+
+  const changeKey = (value: string) => {
+    setKey(value)
+    setError('')
+
+    if (!value) {
+      setSummary(null)
+      setTraces([])
+      setSelected(null)
+      setSpansFor(null)
+      setSelectedSpan(null)
+    }
+  }
 
   const filteredTraces = traces.filter((t) => {
     const query = search.toLowerCase()
@@ -218,8 +269,8 @@ export default function App() {
 
         <div className="sidebar-bottom">
           <div className="connection-indicator">
-            <span className={key && !error ? 'status-dot online' : 'status-dot'} />
-            {key && !error ? 'Connected to API' : 'API disconnected'}
+            <span className={connected ? 'status-dot online' : 'status-dot'} />
+            {connected ? 'Connected to API' : 'API disconnected'}
           </div>
 
           <div className="sidebar-version">AgentLens MVP · v1.0</div>
@@ -243,9 +294,9 @@ export default function App() {
           </div>
 
           <div className="topbar-right">
-            <div className="live-badge">
-              <span className="status-dot online" />
-              LIVE
+            <div className={connected ? 'live-badge' : 'live-badge offline'}>
+              <span className={connected ? 'status-dot online' : 'status-dot'} />
+              {connected ? 'LIVE' : 'OFFLINE'}
             </div>
           </div>
         </header>
@@ -266,11 +317,26 @@ export default function App() {
             type="password"
             placeholder="Paste your API key (al_...)"
             value={key}
-            onChange={(e) => setKey(e.target.value.trim())}
+            onChange={(e) => changeKey(e.target.value.trim())}
           />
         </section>
 
-        {error && <div className="error">{error}</div>}
+        {error && (
+          <div className="error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {!key && (
+          <div className="notice">
+            Enter the API key printed by <code>python -m app.seed</code> to see
+            your traces. It is stored only in this browser.
+          </div>
+        )}
+
+        {key && loading && !summary && !error && (
+          <div className="notice">Loading telemetry…</div>
+        )}
 
         {activePage === 'dashboard' && (
           <>
@@ -343,7 +409,7 @@ export default function App() {
           </>
         )}
 
-        {activePage === 'traces' && (
+        {(activePage === 'traces' || activePage === 'dashboard') && (
           <section className="trace-section">
             <div className="section-heading trace-heading">
               <div>
@@ -397,7 +463,6 @@ export default function App() {
                           onClick={() => {
                             if (t.trace_id !== selected) {
                               setSelected(t.trace_id)
-                              setSpans([])
                               setSelectedSpan(null)
                             }
                           }}
@@ -426,7 +491,15 @@ export default function App() {
                       {filteredTraces.length === 0 && (
                         <tr>
                           <td colSpan={5} className="empty-table">
-                            No traces found.
+                            {!key
+                              ? 'Enter an API key to load traces.'
+                              : error && traces.length === 0
+                                ? 'Traces could not be loaded.'
+                                : traces.length === 0
+                                ? onlyErrors
+                                  ? 'No traces with errors.'
+                                  : 'No traces yet. Run the demo agent or send OTLP spans to /v1/traces.'
+                                : 'No traces match your search.'}
                           </td>
                         </tr>
                       )}
@@ -459,7 +532,8 @@ export default function App() {
                     </div>
 
                     <Waterfall
-                      spans={selected ? spans : []}
+                      spans={spans}
+                      loading={spansLoading}
                       selectedSpanId={selectedSpan?.span_id ?? null}
                       onSelect={setSelectedSpan}
                     />

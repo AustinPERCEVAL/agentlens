@@ -25,6 +25,19 @@ services:
       timeout: 3s
       retries: 10
 
+  # One-shot job: applies database migrations, then exits.
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: python -m app.migrate
+    environment:
+      DATABASE_URL: postgresql+psycopg://agentlens:agentlens@postgres:5432/agentlens
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: .
@@ -36,11 +49,16 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-    restart: on-failure
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
 
   worker:
     build:
@@ -51,11 +69,23 @@ services:
       DATABASE_URL: postgresql+psycopg://agentlens:agentlens@postgres:5432/agentlens
       REDIS_URL: redis://redis:6379/0
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-    restart: on-failure
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   pgdata:
