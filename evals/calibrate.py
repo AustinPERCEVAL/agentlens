@@ -1,3 +1,4 @@
+import argparse
 import json
 import csv
 from pathlib import Path
@@ -29,12 +30,17 @@ def cohen_kappa(human, judge):
 
 
 def main():
-    with open(RESULTS_FILE, "r", encoding="utf-8") as file:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--results", type=Path, default=RESULTS_FILE)
+    ap.add_argument("--labels", type=Path, default=LABELS_FILE)
+    args = ap.parse_args()
+
+    with open(args.results, "r", encoding="utf-8") as file:
         data = json.load(file)
 
     results = data["results"]
 
-    with open(LABELS_FILE, "r", encoding="utf-8") as file:
+    with open(args.labels, "r", encoding="utf-8") as file:
         labels = list(csv.DictReader(file))
 
     result_lookup = {}
@@ -56,6 +62,14 @@ def main():
         result = result_lookup[key]
 
         human = label["human"].strip().lower()
+
+        if human not in ("pass", "fail"):
+            continue  # not labelled yet
+
+        if not result.get("judge"):
+            print(f"Warning: no judge verdict for {key} (skipped)")
+            continue
+
         judge = "pass" if result["judge"]["pass"] else "fail"
 
         human_labels.append(human)
