@@ -65,6 +65,7 @@ All numbers below are measured output from runs of this repository. The environm
 ### 2. PR Quality Gate (`.github/workflows/eval-gate.yml`)
 
 - **Degraded prompt is blocked:** [PR #1](https://github.com/AustinPERCEVAL/agentlens/pull/1) deliberately weakened the support-agent prompt. The gate failed the check and commented on the PR (pass rate `100.0%` → `25.0%` and `75.0%` on two runs, on dataset v1), naming the cases that got worse.
+- **A healthy PR passes:** on [PR #3](https://github.com/AustinPERCEVAL/agentlens/pull/3) the gate ran all 30 v2 cases against Gemini in GitHub Actions and commented **PASSED**: pass rate `100.0%` vs baseline `100.0%`, 95% CI `100.0%–100.0%`, P95 latency `1,507 ms` vs `1,603 ms`.
 - **API quota errors are not reported as regressions:** runs that fail with Gemini `429`/`503`/timeout errors are marked `infra_error` and left out of the scores. If more than 10% of runs hit these errors, the gate reports **INCONCLUSIVE** and still blocks the merge. Before this fix, a healthy PR showed a false `45%` pass rate because of rate limiting.
 
 ### 3. LLM Judge Calibration (`support-core` v1)
