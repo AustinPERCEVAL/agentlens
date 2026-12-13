@@ -25,22 +25,38 @@ See [docs/architecture.md](docs/architecture.md) for the updated end-to-end Merm
 1. **SDK & Demo Agent (`sdk/`, `demo_agent/`):** Instruments `@trace_agent`, `@trace_tool`, and `llm_span` via OpenTelemetry (`gen_ai.*` attributes) and exports OTLP/HTTP protobuf batches.
 2. **Ingestion API (`backend/app/main.py`, `ingest.py`, `ratelimit.py`):** Authenticates `Bearer` API keys (SHA-256 hashed), enforces per-project rate limits (`600 req/min`, `429 + Retry-After`), validates `1 MB` body / `8 MB` decompressed / `500` span limits, redacts common secrets/PII, and enqueues batches into Redis Streams (`XADD spans`).
 3. **Background Worker (`backend/app/worker.py`, `redact.py`, `cost.py`):** Consumes via `XREADGROUP`, recovers stale pending entries via `XAUTOCLAIM`, dead-letters poison messages after `5` failed deliveries (`spans:dead`), computes estimated token costs, and persists spans idempotently into PostgreSQL (`ON CONFLICT DO NOTHING` on `uq_project_trace_span`).
-4. **Read API & Dashboard (`backend/app/routes_read.py`, `frontend/`):** Serves project-scoped summary metrics, trace search/error filtering, span waterfalls, and span attribute inspection in React + TypeScript.
+4. **Read API & Dashboard (`backend/app/routes_read.py`, `frontend/`):** Serves project-scoped summary metrics, time series, per-tool/per-model breakdowns, a latency histogram and full-text trace search. The React + TypeScript dashboard (no chart library: hand-built SVG) shows health, traffic, latency and cost, and opens each trace as a timeline, a call graph or a plain-English story, with a span inspector that shows why a step failed.
 5. **Evaluation & PR Gate (`evals/`, `.github/workflows/eval-gate.yml`):** Runs `support_core.yaml` across repeats with deterministic checks (`tools_called`, `must_not_call`, `no_pii`, `max_latency_ms`, `contains_any`, `not_contains`) and a Gemini LLM judge, computes per-case bootstrap 95% confidence intervals, compares against `evals/baseline.json`, and fails/comments on PRs that regress.
 
 ---
 
 ## Screenshots
 
-### Dashboard & Performance Metrics
-![AgentLens Dashboard](docs/screenshots/dashboard.png)
+The dashboard is built to be read by someone who has never used an observability tool: every metric has an ⓘ explanation, failed runs say which step broke and why, and `Ctrl+K` jumps anywhere. Data in these screenshots comes from `docker compose run --rm demo` (simulated model, synthetic numbers).
 
-![Performance Metrics](docs/screenshots/performance_metrics.png)
+### Overview: health, traffic, latency, cost
+![Overview](docs/screenshots/overview.jpg)
 
-### Trace Explorer & Waterfall
-![Trace Explorer](docs/screenshots/trace_explorer.png)
+### Traces: every run, step by step
+Search by question, tool name or trace id, filter to failed runs, then read the run as a **timeline**, a **call graph** or a plain-English **story**.
 
-![Trace Waterfall](docs/screenshots/trace_waterfall.png)
+![Traces](docs/screenshots/traces.jpg)
+
+| Call graph | Story |
+|---|---|
+| ![Call graph](docs/screenshots/trace_graph.jpg) | ![Story](docs/screenshots/trace_story.jpg) |
+
+Click any step to see why it failed, its inputs and outputs, tokens, cost and raw attributes:
+
+![Span inspector](docs/screenshots/span_inspector.jpg)
+
+### Evaluations: the committed baseline and the PR gate
+![Evaluations](docs/screenshots/evals.jpg)
+
+### How it works, and first-run setup
+| Interactive pipeline + glossary | Welcome screen |
+|---|---|
+| ![How it works](docs/screenshots/guide.jpg) | ![Welcome](docs/screenshots/welcome.jpg) |
 
 ---
 
@@ -112,21 +128,21 @@ In Run A, five seconds after the load test completed, Redis `XLEN spans` and `XP
 
 ### 5. Automated Test Suite
 
-- **Backend (`backend/tests/`):** `84 passed` (auth, project/tenant isolation, OTLP parsing, gzip bombs/limits, `1 MB` and `500`-span caps, Redis `503`, rate limiting, redaction, retention pruning, worker field bounds, idempotent DB inserts).
-- **Evals & SDK (`evals/`, `sdk/tests/`):** `26 passed` (`test_compare.py`, `test_evals.py`, `test_tracing.py`), including gate behaviour when API errors occur.
+- **Backend (`backend/tests/`):** `100 passed` (auth, project/tenant isolation, OTLP parsing, error details on failed spans, gzip bombs/limits, `1 MB` and `500`-span caps, Redis `503`, rate limiting, redaction, retention pruning, worker field bounds, idempotent DB inserts, trace search, time series and breakdown routes).
+- **Evals & SDK (`evals/`, `sdk/tests/`):** `29 passed` (`test_compare.py`, `test_evals.py`, `test_tracing.py`), including gate behaviour when API errors occur.
 - **Frontend (`frontend/`):** `npm run lint` and `tsc -b && vite build` are both clean.
-- **CI (`.github/workflows/ci.yml`):** backend tests against Postgres and Redis service containers, eval and SDK tests, frontend lint and build, plus a `compose-e2e` job. That job boots the full Docker stack, sends demo traces and checks they reach the read API and dashboard.
+- **CI (`.github/workflows/ci.yml`):** backend tests against Postgres and Redis service containers, eval and SDK tests, frontend lint and build, plus a `compose-e2e` job. That job boots the full Docker stack, sends demo traces, runs the one-command `docker compose run --rm demo`, and checks traces reach the read API and dashboard.
 
 ---
 
 ## Quick Start
 
-You can see traces in about 10 minutes **without any API key**. The Gemini key is only needed for the real LLM agent and the evaluation suite.
+You can see traces in about 10 minutes with **only Docker installed**: no Python and no model API key. The Gemini key is only needed for the real LLM agent and the evaluation suite.
 
 ### Prerequisites
 
 - Docker with Docker Compose v2
-- Python `3.10+` (to send demo traffic from your machine)
+- Optional: Python `3.10+`, only to run the SDK, the real agent or the evals from your machine
 - Optional: a Google Gemini API key for `demo_agent.agent` and `evals.run_eval`
 
 ### 1. Clone and configure
@@ -151,29 +167,41 @@ curl http://localhost:8000/health
 # {"status":"ok"}
 ```
 
-### 3. Create a project API key
+### 3. Send demo traffic and get an API key (one command)
 
 ```bash
-docker compose exec api python -m app.seed
+docker compose run --rm demo
 ```
 
-The `al_...` key is printed **once** and only its SHA-256 hash is stored. Put it in `.env` as `AGENTLENS_API_KEY=...` and keep it private.
+This needs **no Python and no Gemini key**. It creates an API key for the `demo` project, sends 30 simulated agent runs through the real SDK, API, queue and worker, and prints the key at the end. The key is printed **once** and only its SHA-256 hash is stored, so keep it (for example in `.env` as `AGENTLENS_API_KEY=...`) and keep it private.
 
-### 4. Send demo traces (no Gemini key needed)
+- More runs with the same key: `docker compose run --rm -e AGENTLENS_API_KEY=al_... demo 80`
+- The traffic comes from `demo_agent.offline`: real SDK decorators and tool functions with a **simulated** model, including roughly 1 in 8 simulated timeouts. Its latencies, token counts and costs are synthetic.
+
+### 4. Open the dashboard
+
+Go to `http://localhost:5173`. The welcome screen checks that the API is up, shows the command above, and asks for your `al_...` key. Then explore:
+
+- **Overview:** agent health, traffic, P50/P95 latency, tokens, estimated cost, the busiest tools and recent failures.
+- **Traces:** search and filter runs; open one as a timeline, call graph or story; click a step for details. Keys `j`/`k` move between traces and `/` focuses search.
+- **Evaluations:** the committed eval baseline, every test case, the agent's answers and the judge's reasons.
+- **How it works:** a clickable diagram of the pipeline, everyday commands and a glossary.
+- Press `Ctrl+K` anywhere to jump to a page or a trace.
+
+### 5. Optional: send traces from Python on your machine
+
+Use this when you instrument your own agent with the SDK.
 
 ```bash
+docker compose exec api python -m app.seed   # prints a new al_... key (or reuse the one from step 3)
 python -m venv .venv
 source .venv/bin/activate            # Git Bash on Windows: source .venv/Scripts/activate
 pip install -e ./sdk
-export AGENTLENS_API_KEY=al_...      # the key from step 3
+export AGENTLENS_API_KEY=al_...
 python -m demo_agent.offline 20
 ```
 
-`demo_agent.offline` runs the real SDK decorators and the real tool functions with a **simulated** model, including roughly 1 in 8 simulated timeouts. Its latencies and token counts are synthetic.
-
-### 5. Open the dashboard
-
-Go to `http://localhost:5173` and paste your `al_...` key. You should see the metrics, the trace list, the errors-only filter, the span waterfall and span details.
+Set `AGENTLENS_CAPTURE_CONTENT=1` to record agent inputs and tool arguments/results (they are still redacted on the server).
 
 ### 6. Optional: the real Gemini agent and evaluations
 
@@ -217,6 +245,7 @@ cd frontend && npm ci && npm run lint && npm run build
 
 - **PII redaction is pattern-based (`backend/app/redact.py`):** Redacts common sensitive keys (`authorization`, `password`, `secret`, `api_key`, tokens), emails, Luhn-valid cards, formatted phone numbers, and common token prefixes (`Bearer`, `eyJ...`, `sk-`, `AKIA`, `gh*_`), but does **not** detect free-form prose secrets (e.g. `"my password is ..."`).
 - **Approximate model pricing (`backend/app/cost.py`):** Uses placeholder default pricing (`$0.30` input / `$2.50` output per 1M tokens) unless model-specific rates are configured; displayed costs are estimates, not provider billing invoices.
+- **Dashboard aggregates are computed on read:** the overview's time series, breakdowns and search run SQL over `spans` on every refresh. That is fine for local and demo volumes; a large deployment would need pre-aggregated tables or a columnar store.
 - **Retention & rate limiting:** Span pruning (`python -m app.prune --days N`) is manual (no background scheduler), read routes (`/api/*`) are not rate-limited, ingest uses a fixed 1-minute Redis window (`600 req/min/project`), and CORS origins default to `localhost:5173` / `5174` (override with the `CORS_ORIGINS` environment variable).
 - **Single-worker consumer & local deployment:** Compose runs a single Python worker (`worker-1`) and local Postgres/Redis; scaling horizontally requires multiple worker consumer names, connection pooling, and production TLS/reverse-proxy setup.
 - **Evaluation coverage:** `30` synthetic support cases test one demo agent. That is evidence for this agent, not broad reliability.

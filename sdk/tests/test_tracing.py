@@ -92,7 +92,7 @@ def test_content_capture_enabled(span_exporter, monkeypatch):
     echo("hello world")
 
     spans = span_exporter.get_finished_spans()
-    assert spans[0].attributes["tool.arguments"] == "('hello world',)"
+    assert spans[0].attributes["tool.arguments"] == "hello world"
     assert spans[0].attributes["tool.result"] == "hello world"
 
 
@@ -148,3 +148,25 @@ def test_get_tools_called_returns_copy(span_exporter):
     result.append("fake_tool")
 
     assert tracing.get_tools_called() == ["lookup_order"]
+
+
+def test_preview_formats_arguments():
+    from agentlens.tracing import _preview
+
+    assert _preview(("hi",), {}) == "hi"
+    assert _preview((), {"order_id": "1042"}) == "{'order_id': '1042'}"
+    assert _preview(("a", "b"), {}) == "['a', 'b']"
+    assert _preview(("a",), {"k": 1}) == "{'args': ['a'], 'k': 1}"
+    assert len(_preview(("x" * 900,), {})) == 500
+
+
+def test_init_without_key_explains_what_to_do(monkeypatch):
+    import pytest
+
+    import agentlens
+
+    monkeypatch.delenv("AGENTLENS_API_KEY", raising=False)
+    monkeypatch.delenv("AGENTLENS_DISABLED", raising=False)
+
+    with pytest.raises(RuntimeError, match="AGENTLENS_API_KEY"):
+        agentlens.init()

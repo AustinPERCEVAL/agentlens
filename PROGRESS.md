@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current status
-Tasks 1–15 are implemented with evidence (see below). Remaining items need Austin: demo video, optional v2 judge labels, and merging PR #3.
+Tasks 1–15 are implemented with evidence (see below). PR #3 and PR #4 are merged. The dashboard redesign below is in review. Remaining items need Austin: demo video and optional v2 judge labels.
 
 ## Completed (verified)
 - Task 1: project-scoped span uniqueness; constraint `uq_project_trace_span` confirmed.
@@ -37,6 +37,13 @@ Builds on `task8-sdk-demo` (PR #2). Evidence comes from a Linux cloud container 
 - Task 14 (docs): README quick start without an API key, measured gate and load results, `docs/demo-script.md`, `docs/resume-bullets.md`.
 - Task 15 (fresh clone): cloned from GitHub and followed only the README. Stack healthy, 20 offline traces showed in the API and dashboard, and backend tests passed (84). A git-history scan found no real keys.
 
+## Dashboard redesign and polish pass (branch `claude/project-thread-9d6idp`, Dec 13 2026)
+Asked for by Austin: a more artistic, interactive dashboard that is easy to navigate and understand, plus improvements across the project. Evidence comes from a Linux cloud container (Docker 29).
+- Dashboard rebuilt (React + TypeScript, no new runtime libraries besides bundled fonts): welcome screen with live setup checklist; Overview (health ring, traffic, latency over time, latency spread, KPI sparklines, busiest tools, recent failures); Traces (search, failed filter, timeline / call graph / story views, span inspector with "why it failed"); Evaluations (baseline, all 30 cases, answers and judge reasons, PR-gate explainer); How it works (clickable pipeline, commands, glossary); `Ctrl+K` command palette, keyboard shortcuts, deep links, phone layout. `npm run lint` and `npm run build` are clean; checked in Chromium at 1440×900 and iPhone 13 size with no console errors.
+- Backend: `/api/project`, `/api/metrics/timeseries`, `/api/metrics/breakdown`, and `q` search on `/api/traces` (LIKE wildcards escaped). Failed spans now keep `error.type` / `error.message` from the OTel status and exception event (redacted). `100 passed` in `backend/tests/` (84 before + 16 new).
+- DX: `docker compose run --rm demo` creates a key and sends demo traffic with no Python on the host. Verified on a fresh `docker compose down -v` + `up -d --build --wait`: 60 traces reached the read API. CI `compose-e2e` now runs it too.
+- SDK: captured inputs show the value itself instead of a Python tuple, and `init()` without a key raises a clear message. `29 passed` across `evals/` and `sdk/tests/`.
+
 ## Known issues / limitations
 - Secrets written as plain prose inside free text (e.g. `"my password is ..."`) are not detected by regex redaction.
 - `backend/app/cost.py` uses placeholder pricing (`$0.30` / `$2.50` per 1M input/output tokens default).
@@ -45,9 +52,9 @@ Builds on `task8-sdk-demo` (PR #2). Evidence comes from a Linux cloud container 
 ## Remaining (needs Austin)
 1. Record the 2–3 minute demo video using `docs/demo-script.md`, upload it as Unlisted and put the link at the top of README.
 2. Optional: hand-label results for the 24 cases added in v2 and re-run `python -m evals.calibrate` (the current calibration covers v1 only).
-3. Merge PR #3 (which includes PR #2), then close PR #2.
+3. Review and merge the dashboard redesign PR.
 
 ## Environment
 - Windows + PowerShell / Git Bash
-- Repo: `~/projects/agentlens` (current branch: `task8-sdk-demo`)
-- Compose services: `api`, `postgres`, `redis`, `worker`
+- Repo: `~/projects/agentlens`
+- Compose services: `postgres`, `redis`, `migrate`, `api`, `worker`, `dashboard`, plus the optional `demo` job
