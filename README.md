@@ -44,7 +44,7 @@ See [docs/architecture.md](docs/architecture.md) for the updated end-to-end Merm
 
 ## Measured Results
 
-All numbers below were measured locally against the repository state in this branch (`task8-sdk-demo`):
+All numbers below are measured output from runs of this repository. The environment is stated with each number.
 
 ### 1. Evaluation Suite (`support-core` v2)
 
@@ -60,7 +60,12 @@ All numbers below were measured locally against the repository state in this bra
 
 > Note: Agent execution latency excludes Gemini API `429`/`503` rate-limit backoff sleeps (`15s`/`30s`) inside `evals/run_eval.py`.
 
-### 2. LLM Judge Calibration (`support-core` v1)
+### 2. PR Quality Gate (`.github/workflows/eval-gate.yml`)
+
+- **Degraded prompt is blocked:** [PR #1](https://github.com/AustinPERCEVAL/agentlens/pull/1) deliberately weakened the support-agent prompt. The gate failed the check and commented on the PR (pass rate `100.0%` → `25.0%` and `75.0%` on two runs, on dataset v1), naming the cases that got worse.
+- **API quota errors are not reported as regressions:** runs that fail with Gemini `429`/`503`/timeout errors are marked `infra_error` and left out of the scores. If more than 10% of runs hit these errors, the gate reports **INCONCLUSIVE** and still blocks the merge. Before this fix, a healthy PR showed a false `45%` pass rate because of rate limiting.
+
+### 3. LLM Judge Calibration (`support-core` v1)
 
 Evaluated by `python -m evals.calibrate` comparing `evals/labels.csv` against `results/latest.json` (`6` cases × `5` repeats):
 
@@ -72,9 +77,11 @@ Evaluated by `python -m evals.calibrate` comparing `evals/labels.csv` against `r
 
 > Caveat: A 30-item sample with only 1 failure case provides a rough preliminary estimate, not a guarantee of judge accuracy on unseen prompts or edge cases.
 
-### 3. API Ingestion Load Test
+### 4. API Ingestion Load Test
 
-Measured with `python scripts/load_test.py --requests 500 --workers 8` (`10` spans/request = `5,000` spans) against local Docker Compose (`api`, `worker`, `postgres`, `redis`):
+Measured with `python scripts/load_test.py --requests 500 --workers 8` (`10` spans/request = `5,000` spans) against local Docker Compose (`api`, `worker`, `postgres`, `redis`).
+
+**Run A: developer laptop (Windows, Docker Desktop)**
 
 | Metric | Measured Value |
 |---|---:|
@@ -85,25 +92,41 @@ Measured with `python scripts/load_test.py --requests 500 --workers 8` (`10` spa
 | Span throughput (API acceptance) | **3,024.64 spans/s** |
 | P50 / P95 / P99 / Max latency | **25.03 ms / 33.46 ms / 127.66 ms / 138.12 ms** |
 
-Five seconds after the load test completed, Redis `XLEN spans` and `XPENDING spans workers` were both `0`, and PostgreSQL `spans` row count increased by exactly `+5,000` (`18,417 -> 23,417`). This benchmark measures local API acceptance throughput and latency rather than synchronous database write latency or production capacity.
+**Run B: Linux cloud container (4 vCPU, 15 GB RAM, Docker 29)**
 
-### 4. Automated Test Suite
+| Metric | Measured Value |
+|---|---:|
+| Successful requests | **500 / 500** (`100%`) |
+| HTTP failures / Network errors | **0 / 0** |
+| Elapsed time | **3.49 s** |
+| Request throughput | **143.12 req/s** |
+| Span throughput (API acceptance) | **1,431.24 spans/s** |
+| P50 / P95 / P99 / Max latency | **46.31 ms / 91.06 ms / 143.15 ms / 151.95 ms** |
+
+In Run B, Redis `XLEN spans` was `0` immediately after the run and `spans:dead` was empty. PostgreSQL gained exactly `+5,000` rows (`119 → 5,119`), so the single worker kept up with this load.
+
+In Run A, five seconds after the load test completed, Redis `XLEN spans` and `XPENDING spans workers` were both `0`, and PostgreSQL `spans` row count increased by exactly `+5,000` (`18,417 -> 23,417`). This benchmark measures local API acceptance throughput and latency rather than synchronous database write latency or production capacity.
+
+### 5. Automated Test Suite
 
 - **Backend (`backend/tests/`):** `84 passed` (auth, project/tenant isolation, OTLP parsing, gzip bombs/limits, `1 MB` and `500`-span caps, Redis `503`, rate limiting, redaction, retention pruning, worker field bounds, idempotent DB inserts).
-- **Evals & SDK (`evals/`, `sdk/tests/`):** `21 passed` (`test_compare.py`, `test_evals.py`, `test_tracing.py`).
-- **Frontend (`frontend/`):** `tsc -b && vite build` succeeded cleanly.
+- **Evals & SDK (`evals/`, `sdk/tests/`):** `26 passed` (`test_compare.py`, `test_evals.py`, `test_tracing.py`), including gate behaviour when API errors occur.
+- **Frontend (`frontend/`):** `npm run lint` and `tsc -b && vite build` are both clean.
+- **CI (`.github/workflows/ci.yml`):** backend tests against Postgres and Redis service containers, eval and SDK tests, frontend lint and build, plus a `compose-e2e` job. That job boots the full Docker stack, sends demo traces and checks they reach the read API and dashboard.
 
 ---
 
 ## Quick Start
 
+You can see traces in about 10 minutes **without any API key**. The Gemini key is only needed for the real LLM agent and the evaluation suite.
+
 ### Prerequisites
 
-- Docker & Docker Compose
-- Python `3.12+` and Node.js `20+` (for running the demo agent, evals, and frontend locally)
-- A Google Gemini API key (only needed for running `demo_agent` or `evals.run_eval`)
+- Docker with Docker Compose v2
+- Python `3.10+` (to send demo traffic from your machine)
+- Optional: a Google Gemini API key for `demo_agent.agent` and `evals.run_eval`
 
-### 1. Clone and configure environment
+### 1. Clone and configure
 
 ```bash
 git clone https://github.com/AustinPERCEVAL/agentlens.git
@@ -111,74 +134,69 @@ cd agentlens
 cp .env.example .env
 ```
 
-Edit `.env` to set `GEMINI_API_KEY` and `GEMINI_MODEL` (for example `gemini-2.5-flash` or `gemini-flash-latest`).
-
-### 2. Start PostgreSQL, Redis, API, and Worker
+### 2. Start everything with one command
 
 ```bash
-docker compose up -d
+docker compose up -d --build --wait
 ```
 
-Verify the API is healthy:
+This builds the images and starts PostgreSQL, Redis, a one-shot `migrate` job (Alembic), the API on `:8000`, the worker and the dashboard on `:5173`. `--wait` returns once the services are healthy. Check it:
 
 ```bash
+docker compose ps          # migrate shows "Exited (0)"; the others show "Up"
 curl http://localhost:8000/health
 # {"status":"ok"}
 ```
 
-> **Note:** `api` automatically ensures database tables exist on startup (`python -m app.init_db`). If you manage schema revisions manually against an empty database, you can also run `docker compose exec api python -m alembic upgrade head`. To stop services without deleting stored traces, run `docker compose stop` (avoid `docker compose down -v` unless you want to wipe the Postgres volume).
-
-### 3. Seed a project and API key
+### 3. Create a project API key
 
 ```bash
 docker compose exec api python -m app.seed
 ```
 
-Copy the printed `al_...` key into `.env` as `AGENTLENS_API_KEY=...`.
+The `al_...` key is printed **once** and only its SHA-256 hash is stored. Put it in `.env` as `AGENTLENS_API_KEY=...` and keep it private.
 
-### 4. Install Python dependencies and SDK
+### 4. Send demo traces (no Gemini key needed)
 
 ```bash
 python -m venv .venv
-# Linux/macOS/Git Bash:
-source .venv/Scripts/activate  # or: source .venv/bin/activate
-pip install -r backend/requirements.txt
+source .venv/bin/activate            # Git Bash on Windows: source .venv/Scripts/activate
 pip install -e ./sdk
+export AGENTLENS_API_KEY=al_...      # the key from step 3
+python -m demo_agent.offline 20
 ```
 
-### 5. Send traces and open the Dashboard
+`demo_agent.offline` runs the real SDK decorators and the real tool functions with a **simulated** model, including roughly 1 in 8 simulated timeouts. Its latencies and token counts are synthetic.
 
-Send a smoke trace or run the demo customer-support agent:
+### 5. Open the dashboard
+
+Go to `http://localhost:5173` and paste your `al_...` key. You should see the metrics, the trace list, the errors-only filter, the span waterfall and span details.
+
+### 6. Optional: the real Gemini agent and evaluations
+
+Set `GEMINI_API_KEY` and `GEMINI_MODEL` (for example `gemini-2.5-flash`) in `.env`, then:
 
 ```bash
-python scripts/smoke_test.py
+pip install -r backend/requirements.txt
 python -m demo_agent.agent "Can I get a refund for order 1042?"
-```
-
-Start the React dashboard:
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Open `http://localhost:5173`, paste your `AGENTLENS_API_KEY` (`al_...`) in the API Authentication bar, and inspect the metrics, trace explorer, waterfall, and span details.
-
-### 6. Run tests and evaluations
-
-```bash
-# Unit + DB integration tests (with Postgres running)
-cd backend && python -m pytest -q
-cd ..
-
-# Eval gate & SDK unit tests (no API key required)
-python -m pytest evals/test_compare.py evals/test_evals.py sdk/tests/test_tracing.py -q
-
-# Optional: run evaluation suite (requires GEMINI_API_KEY)
 AGENTLENS_DISABLED=1 python -m evals.run_eval --repeats 2 --sleep 8 --out results/candidate.json
 python -m evals.compare --baseline evals/baseline.json --candidate results/candidate.json
 ```
+
+### 7. Tests
+
+```bash
+docker compose exec api python -m pytest -q                                         # backend, against Postgres
+python -m pytest evals/test_compare.py evals/test_evals.py sdk/tests/test_tracing.py -q  # no API key needed
+cd frontend && npm ci && npm run lint && npm run build
+```
+
+### Stop, restart, reset
+
+- `docker compose stop` / `docker compose start`: keeps your traces.
+- `docker compose logs -f api worker`: follow the logs.
+- `docker compose down -v`: **deletes the Postgres volume and every stored trace**. Only use it on purpose.
+- Running the dashboard in dev mode instead: `cd frontend && npm ci && npm run dev`. Set `VITE_API_URL` if the API is not on `localhost:8000`, and add the dashboard's origin to the API's `CORS_ORIGINS`.
 
 ---
 
@@ -196,9 +214,11 @@ python -m evals.compare --baseline evals/baseline.json --candidate results/candi
 
 - **PII redaction is pattern-based (`backend/app/redact.py`):** Redacts common sensitive keys (`authorization`, `password`, `secret`, `api_key`, tokens), emails, Luhn-valid cards, formatted phone numbers, and common token prefixes (`Bearer`, `eyJ...`, `sk-`, `AKIA`, `gh*_`), but does **not** detect free-form prose secrets (e.g. `"my password is ..."`).
 - **Approximate model pricing (`backend/app/cost.py`):** Uses placeholder default pricing (`$0.30` input / `$2.50` output per 1M tokens) unless model-specific rates are configured; displayed costs are estimates, not provider billing invoices.
-- **Retention & rate limiting:** Span pruning (`python -m app.prune --days N`) is manual (no background scheduler), read routes (`/api/*`) are not rate-limited, ingest uses a fixed 1-minute Redis window (`600 req/min/project`), and CORS origins are currently hardcoded to `localhost:5173` / `5174`.
+- **Retention & rate limiting:** Span pruning (`python -m app.prune --days N`) is manual (no background scheduler), read routes (`/api/*`) are not rate-limited, ingest uses a fixed 1-minute Redis window (`600 req/min/project`), and CORS origins default to `localhost:5173` / `5174` (override with the `CORS_ORIGINS` environment variable).
 - **Single-worker consumer & local deployment:** Compose runs a single Python worker (`worker-1`) and local Postgres/Redis; scaling horizontally requires multiple worker consumer names, connection pooling, and production TLS/reverse-proxy setup.
-- **Evaluation coverage:** `30` synthetic support cases validate the demo agent cleanly, and GitHub PR gate enforcement (`eval-gate.yml`) should be verified directly on a live pull request once pushed with `GEMINI_API_KEY` and `GEMINI_MODEL` configured in repository secrets/variables.
+- **Evaluation coverage:** `30` synthetic support cases test one demo agent. That is evidence for this agent, not broad reliability.
+- **Judge calibration is on dataset v1:** the 30 human labels cover the 6 original cases and contain only 1 failure. The 24 cases added in v2 have not been hand-labelled yet.
+- **The PR gate depends on Gemini quota:** on a free-tier key, a 30-case run takes about 15–25 minutes. Heavy rate limiting makes the result INCONCLUSIVE rather than PASSED or FAILED.
 
 ---
 

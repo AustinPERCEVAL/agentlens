@@ -86,7 +86,7 @@ jobs:
       - name: Start stack
         run: docker compose up -d --build --wait
       - name: Install SDK
-        run: pip install -e ./sdk python-dotenv
+        run: pip install -e ./sdk
       - name: Seed key and send offline demo traffic
         run: |
           KEY=$(docker compose exec -T api python -m app.seed | tail -n 1)
