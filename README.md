@@ -220,7 +220,7 @@ cd frontend && npm ci && npm run lint && npm run build
 - **Retention & rate limiting:** Span pruning (`python -m app.prune --days N`) is manual (no background scheduler), read routes (`/api/*`) are not rate-limited, ingest uses a fixed 1-minute Redis window (`600 req/min/project`), and CORS origins default to `localhost:5173` / `5174` (override with the `CORS_ORIGINS` environment variable).
 - **Single-worker consumer & local deployment:** Compose runs a single Python worker (`worker-1`) and local Postgres/Redis; scaling horizontally requires multiple worker consumer names, connection pooling, and production TLS/reverse-proxy setup.
 - **Evaluation coverage:** `30` synthetic support cases test one demo agent. That is evidence for this agent, not broad reliability.
-- **Judge calibration is on dataset v1:** the 30 human labels cover the 6 original cases and contain only 1 failure. The 24 cases added in v2 have not been hand-labelled yet.
+- **Judge calibration is on dataset v1:** the 30 human labels cover the 6 original cases and contain only 1 failure. The 24 cases added in v2 have not been hand-labelled yet. To extend it, run `python -m evals.label_sheet --results <run.json>`, fill in the `human` column, then run `python -m evals.calibrate --results <run.json> --labels <sheet.csv>`.
 - **The PR gate depends on Gemini quota:** on a free-tier key, a 30-case run takes about 15–25 minutes. Heavy rate limiting makes the result INCONCLUSIVE rather than PASSED or FAILED.
 
 ---

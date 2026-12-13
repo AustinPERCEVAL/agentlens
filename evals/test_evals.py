@@ -91,3 +91,18 @@ def test_summary_excludes_api_error_runs():
     assert s["infra_errors"] == 1
     assert s["flaky_cases"] == []
     assert s["p95_latency_ms"] == 100
+
+
+def test_label_sheet_skips_runs_without_judge():
+    from evals.label_sheet import build_rows
+
+    results = {"results": [
+        {"case_id": "a", "repeat": 0, "answer": "ok", "judge": {"pass": True, "reason": "fine"}},
+        {"case_id": "a", "repeat": 1, "answer": "", "judge": None, "infra_error": True},
+    ]}
+    rows = build_rows(results, {"a": {"input": "q", "rubric": "r"}})
+
+    assert len(rows) == 1
+    assert rows[0]["human"] == ""
+    assert rows[0]["judge_verdict"] == "pass"
+    assert rows[0]["input"] == "q"
