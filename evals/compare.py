@@ -5,8 +5,11 @@ from pathlib import Path
 
 
 def case_rates(summary):
+    """Per-case pass rates, ignoring runs lost to model API errors."""
     d = {}
     for r in summary["results"]:
+        if r.get("infra_error"):
+            continue
         d.setdefault(r["case_id"], []).append(
             1.0 if r["passed"] else 0.0
         )
@@ -19,6 +22,12 @@ def main():
     ap.add_argument("--candidate", required=True)
     ap.add_argument("--max-drop", type=float, default=0.05)
     ap.add_argument("--max-latency-ratio", type=float, default=1.5)
+    ap.add_argument(
+        "--max-infra-error-rate",
+        type=float,
+        default=0.10,
+        help="share of runs allowed to be lost to API quota/outage errors",
+    )
     args = ap.parse_args()
 
     base = json.loads(
@@ -31,9 +40,17 @@ def main():
     base_cases = case_rates(base)
     cand_cases = case_rates(cand)
 
+    total_runs = len(cand["results"])
+    infra_errors = sum(1 for r in cand["results"] if r.get("infra_error"))
+    infra_rate = infra_errors / total_runs if total_runs else 1.0
+    inconclusive = infra_rate > args.max_infra_error_rate
+
+    all_case_ids = {r["case_id"] for r in cand["results"]}
+    unscored_cases = sorted(all_case_ids - set(cand_cases))
+
     drop = base["pass_rate"] - cand["pass_rate"]
 
-    missing_cases = sorted(set(base_cases) - set(cand_cases))
+    missing_cases = sorted(set(base_cases) - all_case_ids)
     extra_cases = sorted(set(cand_cases) - set(base_cases))
 
     worse = [
@@ -76,7 +93,18 @@ def main():
             + ", ".join(extra_cases)
         )
 
-    status = "FAILED" if reasons else "PASSED"
+    if inconclusive:
+        # Too many runs never reached the agent's real behaviour, so any
+        # pass-rate numbers would be misleading. Block, but say why.
+        reasons = [
+            f"{infra_errors} of {total_runs} runs hit model API quota or "
+            f"availability errors (limit {args.max_infra_error_rate:.0%}). "
+            "This is not a quality verdict: re-run the check later or "
+            "raise the API quota."
+        ]
+        status = "INCONCLUSIVE"
+    else:
+        status = "FAILED" if reasons else "PASSED"
 
     lines = [
         "### AgentLens eval gate: " + status,
@@ -95,7 +123,7 @@ def main():
         "",
     ]
 
-    if worse:
+    if worse and not inconclusive:
         lines.append("Cases that got worse: " + ", ".join(worse))
 
     if missing_cases:
@@ -106,6 +134,17 @@ def main():
     if extra_cases:
         lines.append(
             "Unexpected candidate cases: " + ", ".join(extra_cases)
+        )
+
+    if infra_errors:
+        lines.append(
+            f"Runs skipped because of model API errors: {infra_errors} of {total_runs}"
+        )
+
+    if unscored_cases and not inconclusive:
+        lines.append(
+            "Cases with no scored run (API errors only): "
+            + ", ".join(unscored_cases)
         )
 
     if cand["flaky_cases"]:

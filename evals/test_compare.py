@@ -109,3 +109,48 @@ def test_extra_candidate_case_fails(tmp_path, monkeypatch):
     candidate = make_summary(["case-a", "case-b", "case-c"])
 
     assert run_gate(tmp_path, monkeypatch, baseline, candidate) == 1
+
+
+def with_infra_errors(summary, case_ids):
+    """Mark the first run of each listed case as lost to an API error."""
+    for r in summary["results"]:
+        if r["case_id"] in case_ids and r["repeat"] == 0:
+            r["passed"] = False
+            r["infra_error"] = True
+    return summary
+
+
+def test_api_errors_are_not_counted_as_regressions(tmp_path, monkeypatch):
+    cases = [f"case-{i}" for i in range(20)]
+    baseline = make_summary(cases)
+    candidate = make_summary(cases, {c: [True, True] for c in cases})
+    candidate = with_infra_errors(candidate, ["case-0"])  # 1 of 40 runs
+
+    assert run_gate(tmp_path, monkeypatch, baseline, candidate) == 0
+    comment = (tmp_path / "results" / "comment.md").read_text(encoding="utf-8")
+    assert "PASSED" in comment
+    assert "1 of 40" in comment
+
+
+def test_too_many_api_errors_is_inconclusive(tmp_path, monkeypatch):
+    cases = [f"case-{i}" for i in range(10)]
+    baseline = make_summary(cases)
+    candidate = with_infra_errors(make_summary(cases), cases[:5])
+
+    assert run_gate(tmp_path, monkeypatch, baseline, candidate) == 1
+    comment = (tmp_path / "results" / "comment.md").read_text(encoding="utf-8")
+    assert "INCONCLUSIVE" in comment
+    assert "not a quality verdict" in comment
+    assert "Cases that got worse" not in comment
+
+
+def test_real_failures_still_fail_alongside_api_errors(tmp_path, monkeypatch):
+    cases = [f"case-{i}" for i in range(20)]
+    baseline = make_summary(cases)
+    candidate = make_summary(cases, {"case-1": [False, False]})
+    candidate = with_infra_errors(candidate, ["case-0"])
+
+    assert run_gate(tmp_path, monkeypatch, baseline, candidate) == 1
+    comment = (tmp_path / "results" / "comment.md").read_text(encoding="utf-8")
+    assert "FAILED" in comment
+    assert "case-1" in comment

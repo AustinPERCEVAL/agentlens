@@ -61,3 +61,33 @@ def test_run_with_retry_tracks_backoff_sleep(monkeypatch):
     slept_ms = [0.0]
     assert run_with_retry(flaky, slept_ms=slept_ms) == "ok"
     assert slept_ms[0] == 15_000.0
+
+
+def test_infra_error_detection_and_retry_hint():
+    from evals.run_eval import is_infra_error, suggested_wait
+
+    assert is_infra_error(RuntimeError("429 RESOURCE_EXHAUSTED"))
+    assert is_infra_error(RuntimeError("503 UNAVAILABLE"))
+    assert not is_infra_error(KeyError("lookup_order"))
+
+    msg = "429 RESOURCE_EXHAUSTED. Please retry in 37.4s."
+    assert suggested_wait(msg, 0) == 38.4
+    assert suggested_wait("{'retryDelay': '12s'}", 0) == 13.0
+    assert suggested_wait("503 UNAVAILABLE", 1) == 30
+    assert suggested_wait("x", 10) == 90
+
+
+def test_summary_excludes_api_error_runs():
+    from evals.run_eval import summarize
+
+    rows = [
+        {"case_id": "a", "passed": True, "latency_ms": 100, "infra_error": False},
+        {"case_id": "a", "passed": False, "latency_ms": 5, "infra_error": True},
+        {"case_id": "b", "passed": False, "latency_ms": 200, "infra_error": False},
+    ]
+    s = summarize({"name": "t", "version": 1}, 2, rows)
+
+    assert s["pass_rate"] == 0.5
+    assert s["infra_errors"] == 1
+    assert s["flaky_cases"] == []
+    assert s["p95_latency_ms"] == 100

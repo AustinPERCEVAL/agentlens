@@ -5,6 +5,13 @@ on:
     paths:
       - "demo_agent/**"
       - "evals/**"
+  workflow_dispatch:
+
+# One evaluation at a time per PR: a newer push cancels the older run so two
+# runs never compete for the same Gemini quota.
+concurrency:
+  group: eval-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -13,7 +20,7 @@ permissions:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
 
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -43,7 +50,10 @@ jobs:
 
       - name: Run evaluation
         run: |
-          python -m evals.run_eval --repeats 1 --sleep 8 --out results/candidate.json
+          # --sleep spaces out cases to stay under free-tier rate limits.
+          # Runs that still hit quota errors are marked as API errors, not
+          # agent failures; compare.py reports INCONCLUSIVE if there are many.
+          python -m evals.run_eval --repeats 1 --sleep 15 --out results/candidate.json
 
       - name: Compare against baseline
         run: |
@@ -60,7 +70,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Comment evaluation results on PR
-        if: always() && hashFiles('results/comment.md') != ''
+        if: always() && github.event_name == 'pull_request' && hashFiles('results/comment.md') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
