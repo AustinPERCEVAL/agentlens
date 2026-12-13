@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Current status
-Core platform, 30-case evaluation suite, CI database workflow fixes, Docker verification, load test, documentation, and security/reliability review completed on branch `task8-sdk-demo`.
+Tasks 1–15 are implemented with evidence (see below). Remaining items need Austin: demo video, optional v2 judge labels, and merging PR #3.
 
 ## Completed (verified)
 - Task 1: project-scoped span uniqueness; constraint `uq_project_trace_span` confirmed.
@@ -27,16 +27,25 @@ Core platform, 30-case evaluation suite, CI database workflow fixes, Docker veri
   - Hardened `backend/app/worker.py` (`kind[:40]`, `model[:100]`) and `backend/app/ingest.py` (`duration_ms >= 0`).
   - Updated `docs/architecture.md` and `README.md` with complete architecture, measured results, quick start, design decisions, and honest limitations.
 
+## Tasks 8–15 completion pass (PR #3, branch `claude/project-thread-6aoau3`, Dec 13 2026)
+Builds on `task8-sdk-demo` (PR #2). Evidence comes from a Linux cloud container (Docker 29, 4 vCPU) and GitHub Actions.
+- Task 8 (SDK + demo): `demo_agent.offline` sends real SDK spans with a simulated model and needs no Gemini key. 24 traces went through API, Redis, worker and Postgres; Redis backlog was 0.
+- Task 9 (dashboard): added loading, empty, wrong-key and API-unreachable states, plus a LIVE/OFFLINE badge. Fixed an existing lint error. Checked the waterfall, span details, errors-only filter and 390px width in a browser.
+- Task 10–11 (eval + gate): the PR #2 gate run failed a healthy change (45%) because of Gemini 429/503 errors. Those runs are now `infra_error` and left out of the scores. More than 10% of them gives INCONCLUSIVE (still blocks). 26 eval and SDK tests pass. Degraded-prompt blocking is already proven on PR #1.
+- Task 12 (packaging/CI): `docker compose up -d --build --wait` starts postgres, redis, migrate (Alembic, stamps old `init_db` databases), api, worker and dashboard (:5173). The CI `compose-e2e` job boots the stack and checks that traces reach the read API. The CI run on PR #3 is green.
+- Task 13 (load test, Run B): 500/500 OK, 143.12 req/s, 1,431.24 spans/s, P95 91.06 ms. Postgres gained exactly +5,000 rows; `XLEN spans` 0, DLQ empty.
+- Task 14 (docs): README quick start without an API key, measured gate and load results, `docs/demo-script.md`, `docs/resume-bullets.md`.
+- Task 15 (fresh clone): cloned from GitHub and followed only the README. Stack healthy, 20 offline traces showed in the API and dashboard, and backend tests passed (84). A git-history scan found no real keys.
+
 ## Known issues / limitations
 - Secrets written as plain prose inside free text (e.g. `"my password is ..."`) are not detected by regex redaction.
 - `backend/app/cost.py` uses placeholder pricing (`$0.30` / `$2.50` per 1M input/output tokens default).
-- Docker image rebuild (`docker compose up -d --build`) failed locally when pulling base image metadata due to host proxy TLS inspection (`x509: certificate signed by unknown authority`); existing local images were started with `docker compose up -d` and all updated backend code was tested against Postgres via `.venv`.
-- GitHub remote PR gate (`eval-gate.yml` failing on degraded PR + passing on healthy PR) and fresh-machine clean clone / demo video still need to be executed on GitHub after pushing.
+- On networks with TLS inspection (corporate proxy), `docker compose build` can fail with `x509`/`CERTIFICATE_VERIFY_FAILED`. Clean builds are verified in GitHub Actions (`compose-e2e`).
 
-## Next 3 tasks
-1. Push `main` and `task8-sdk-demo` (or open PR to `main`) on GitHub so `ci.yml` runs on GitHub Actions.
-2. Verify `eval-gate.yml` on GitHub with a healthy PR (passing) and a degraded-prompt PR (failing + posting comment), and capture the PR screenshot.
-3. Record and link the 2–3 minute demo video at the top of `README.md`.
+## Remaining (needs Austin)
+1. Record the 2–3 minute demo video using `docs/demo-script.md`, upload it as Unlisted and put the link at the top of README.
+2. Optional: hand-label results for the 24 cases added in v2 and re-run `python -m evals.calibrate` (the current calibration covers v1 only).
+3. Merge PR #3 (which includes PR #2), then close PR #2.
 
 ## Environment
 - Windows + PowerShell / Git Bash

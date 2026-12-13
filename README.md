@@ -1,5 +1,7 @@
 # AgentLens
 
+[![ci](https://github.com/AustinPERCEVAL/agentlens/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AustinPERCEVAL/agentlens/actions/workflows/ci.yml)
+
 **OpenTelemetry-native observability, PII redaction, and pull-request evaluation gates for AI agents.**
 
 > **Demo video:** _Pending recording/upload — follow the [Quick Start](#quick-start) below to run the full stack locally._
@@ -221,6 +223,13 @@ cd frontend && npm ci && npm run lint && npm run build
 - **The PR gate depends on Gemini quota:** on a free-tier key, a 30-case run takes about 15–25 minutes. Heavy rate limiting makes the result INCONCLUSIVE rather than PASSED or FAILED.
 
 ---
+
+## More docs
+
+- [docs/architecture.md](docs/architecture.md): architecture diagram
+- [docs/demo-script.md](docs/demo-script.md): 2–3 minute demo video script
+- [docs/resume-bullets.md](docs/resume-bullets.md): portfolio bullets that use only measured numbers
+- [PROGRESS.md](PROGRESS.md): task-by-task completion record and evidence
 
 ## Credits & Stack
 
