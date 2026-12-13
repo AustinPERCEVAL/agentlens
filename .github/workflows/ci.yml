@@ -72,3 +72,39 @@ jobs:
         with:
           node-version: 24
       - run: cd frontend && npm ci && npm run lint && npm run build
+
+  # Builds and starts the full Docker Compose stack, then proves traces flow
+  # SDK -> API -> Redis -> worker -> Postgres -> read API.
+  compose-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Start stack
+        run: docker compose up -d --build --wait
+      - name: Install SDK
+        run: pip install -e ./sdk python-dotenv
+      - name: Seed key and send offline demo traffic
+        run: |
+          KEY=$(docker compose exec -T api python -m app.seed | tail -n 1)
+          echo "::add-mask::$KEY"
+          echo "AGENTLENS_API_KEY=$KEY" >> "$GITHUB_ENV"
+          AGENTLENS_API_KEY=$KEY python -m demo_agent.offline 10
+      - name: Check traces reached the read API
+        run: |
+          for i in $(seq 1 20); do
+            COUNT=$(curl -s -H "Authorization: Bearer $AGENTLENS_API_KEY" \
+              http://localhost:8000/api/metrics/summary | python -c "import json,sys; print(json.load(sys.stdin)['traces'])")
+            echo "traces=$COUNT"
+            [ "$COUNT" -ge 10 ] && exit 0
+            sleep 3
+          done
+          exit 1
+      - name: Check dashboard is served
+        run: curl -sf http://localhost:5173 | grep -q '<div id="root">'
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
